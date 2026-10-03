@@ -1,0 +1,51 @@
+[
+  {
+    "id": "lever-sample-001",
+    "text": "Software Engineer Intern - Batch of 2028",
+    "createdAt": 1716000000000,
+    "hostedUrl": "https://jobs.lever.co/cloudflare/lever-sample-001",
+    "applyUrl": "https://jobs.lever.co/cloudflare/lever-sample-001/apply",
+    "categories": {
+      "commitment": "Internship",
+      "location": "Bengaluru, India",
+      "team": "Engineering"
+    },
+    "workplaceType": "hybrid",
+    "descriptionPlain": "We are looking for a Software Engineer Intern graduating in 2028. Stipend provided.",
+    "salaryRange": {
+      "min": 40000,
+      "max": 60000,
+      "currency": "INR",
+      "interval": "per month"
+    }
+  },
+  {
+    "id": "lever-sample-002",
+    "text": "Full-Stack Developer Intern",
+    "createdAt": 1716100000000,
+    "hostedUrl": "https://jobs.lever.co/cloudflare/lever-sample-002",
+    "applyUrl": "https://jobs.lever.co/cloudflare/lever-sample-002/apply",
+    "categories": {
+      "commitment": "Internship",
+      "location": "Remote",
+      "team": "Frontend"
+    },
+    "workplaceType": "remote",
+    "descriptionPlain": "Remote Full-Stack internship opportunity for 2028 candidates.",
+    "salaryRange": null
+  },
+  {
+    "id": "lever-sample-003",
+    "text": "Senior SDE",
+    "createdAt": 1716200000000,
+    "hostedUrl": "https://jobs.lever.co/cloudflare/lever-sample-003",
+    "applyUrl": "https://jobs.lever.co/cloudflare/lever-sample-003/apply",
+    "categories": {
+      "commitment": "Full-time",
+      "location": "Mumbai, India",
+      "team": "Engineering"
+    },
+    "workplaceType": "onsite",
+    "descriptionPlain": "Senior role requires 5+ years experience."
+  }
+]

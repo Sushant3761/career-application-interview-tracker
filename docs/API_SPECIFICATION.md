@@ -1,0 +1,125 @@
+# REST API Specification
+
+> **Security & Integrity Standard:** All routes under `/api/v1` (except `/api/v1/auth/*`) require a valid Bearer JWT. Every resource retrieval or mutation verifies `resource.userId === authenticatedUser.id`.
+
+---
+
+## 1. Global API Conventions
+
+### Base URL
+`/api/v1`
+
+### Global Header Requirements
+```text
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+```
+
+### Standard Error Response Schema
+```json
+{
+  "success": false,
+  "error": {
+    "code": "UNAUTHORIZED | FORBIDDEN | NOT_FOUND | VALIDATION_ERROR | SERVICE_UNAVAILABLE | CONFLICT",
+    "message": "Human-readable description of error",
+    "details": [],
+    "timestamp": "2026-10-03T09:30:00.000Z"
+  }
+}
+```
+
+---
+
+## 2. API Endpoints by Module
+
+### 2.1 Auth & User Profile Module (`/auth`, `/users`)
+- `POST /api/v1/auth/register`
+  - Body: `{ email, password, fullName }`
+  - Response: `{ success: true, accessToken, refreshToken, user }`
+- `POST /api/v1/auth/login`
+  - Body: `{ email, password }`
+  - Response: `{ success: true, accessToken, refreshToken, user }`
+- `POST /api/v1/auth/refresh`
+  - Body: `{ refreshToken }`
+  - Response: `{ success: true, accessToken, refreshToken }`
+- `POST /api/v1/auth/logout`
+  - Body: `{ refreshToken }`
+  - Clears refresh token in DB (`revoked_at = NOW()`).
+- `GET /api/v1/users/me`
+  - Response: Factual user profile, education, graduation year, skills list.
+- `PUT /api/v1/users/me`
+  - Body: `{ fullName, degree, branch, graduationYear, cgpa, skills }`
+  - Transactionally creates audit record for user profile update.
+
+### 2.2 Applications Module (`/applications`)
+- `GET /api/v1/applications`
+  - Query params: `status`, `company`, `role`, `search`, `sortBy`, `order`, `page`, `limit`
+  - Verified Ownership: Filters results strictly where `user_id = authenticatedUser.id`.
+- `POST /api/v1/applications`
+  - Body: `{ companyName, roleTitle, location, workMode, employmentType, jobUrl, applicationUrl, status, dateApplied, deadline, notes, referralInfo, resumeVersionId }`
+  - Transactionally creates application record + initial audit entry.
+- `GET /api/v1/applications/:id`
+  - Verifies ownership (`app.user_id === authenticatedUser.id`).
+- `PUT /api/v1/applications/:id`
+  - Transactionally updates fields + creates audit record with old/new delta.
+- `PATCH /api/v1/applications/:id/status`
+  - Body: `{ status: "OA" | "TECHNICAL_INTERVIEW" | ... }`
+  - Validates status state machine transitions (`SAVED` → `APPLYING` → `APPLIED` → `OA` | `TECHNICAL_INTERVIEW` | `HR_INTERVIEW` → `OFFER` | `REJECTED` | `WITHDRAWN` | `EXPIRED`).
+  - Transactionally creates dedicated `STATUS_CHANGE` audit log.
+
+### 2.3 Deadlines & Reminders Engine (`/deadlines`)
+- `GET /api/v1/deadlines`
+  - Query params: `timeframe: "today" | "tomorrow" | "next_3_days" | "next_7_days" | "later" | "overdue"`
+- `POST /api/v1/deadlines`
+  - Body: `{ applicationId, deadlineType, dueAt, description }`
+
+### 2.4 Eligibility Engine (`/eligibility`)
+- `GET /api/v1/applications/:id/eligibility`
+  - Compares user profile against stored application requirements.
+  - Returns: `{ result: "ELIGIBLE" | "NOT_ELIGIBLE" | "UNCLEAR" | "NOT_ENOUGH_INFORMATION", matches: [], gaps: [] }`
+
+### 2.5 Job Description Intelligence (`/jd-intelligence`)
+- `POST /api/v1/jd-intelligence/extract`
+  - Body: `{ jobDescriptionText }`
+  - Staging endpoint: Does NOT automatically modify saved records.
+  - Returns AI-extracted staged preview payload (`humanVerified: false`).
+- `POST /api/v1/applications/:id/jd-intelligence/confirm`
+  - Body: `{ confirmedRequirements: [...] }`
+  - Saves user-approved extractions into database with `human_verified: true`.
+
+### 2.6 Skill Gap Analysis (`/skills`)
+- `GET /api/v1/applications/:id/skill-gap`
+  - Compares job requirements against user's recorded skills list.
+  - Returns `{ matched: [], partiallyMatched: [], missing: [], unknown: [] }`.
+
+### 2.7 Interview Prep & Question Bank (`/preparation`, `/questions`)
+- `GET /api/v1/applications/:id/prep`
+- `POST /api/v1/applications/:id/prep`
+- `GET /api/v1/questions`
+- `POST /api/v1/questions`
+
+### 2.8 Interview Rounds (`/interviews`)
+- `GET /api/v1/applications/:id/rounds`
+- `POST /api/v1/applications/:id/rounds`
+- `PUT /api/v1/interviews/:roundId`
+  - Updates round state (`PASSED` | `FAILED` | `CANCELLED` | `PENDING`). User controls outcome.
+
+### 2.9 Action Center (`/action-center`)
+- `GET /api/v1/action-center/tasks`
+  - Generates actionable tasks strictly from real stored deadlines, interview rounds, and preparation items.
+
+### 2.10 Analytics (`/analytics`)
+- `GET /api/v1/analytics/summary`
+  - Factual personal metrics (total apps, OAs, interviews, offers, rejections).
+
+### 2.11 Document Management (`/documents`)
+- `POST /api/v1/documents/upload`
+  - Multipart form upload with file size (10MB limit) & magic byte validation.
+- `GET /api/v1/documents`
+- `GET /api/v1/documents/:id/download`
+  - Validates document ownership and streams file securely.
+
+### 2.12 Immutable Audit Logs (`/audit`)
+- `GET /api/v1/audit-logs`
+  - Query params: `entityName`, `entityId`
+  - Returns historical log of mutations.

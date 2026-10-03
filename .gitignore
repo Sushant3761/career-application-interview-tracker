@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploads / generated files
+backend/uploads/
+uploads/
+
+# Build / coverage
+dist/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Personal files
+resume.pdf
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+config.json
