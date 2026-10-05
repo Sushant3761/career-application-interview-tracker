@@ -23,6 +23,25 @@ export const APPLICATION_STATUSES = [
 
 export type ApplicationStatus = typeof APPLICATION_STATUSES[number];
 
+export const VALID_STATUS_TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {
+  SAVED: ['APPLYING', 'APPLIED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  APPLYING: ['APPLIED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  APPLIED: ['OA', 'TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'OFFER', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  OA: ['TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'OFFER', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  TECHNICAL_INTERVIEW: ['HR_INTERVIEW', 'OFFER', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  HR_INTERVIEW: ['OFFER', 'REJECTED', 'WITHDRAWN', 'EXPIRED'],
+  OFFER: ['WITHDRAWN'],
+  REJECTED: [],
+  WITHDRAWN: [],
+  EXPIRED: [],
+};
+
+export function isValidStatusTransition(fromStatus: ApplicationStatus, toStatus: ApplicationStatus): boolean {
+  if (fromStatus === toStatus) return true;
+  const allowed = VALID_STATUS_TRANSITIONS[fromStatus];
+  return allowed ? allowed.includes(toStatus) : false;
+}
+
 export const HTTP_STATUS = {
   OK: 200,
   CREATED: 201,

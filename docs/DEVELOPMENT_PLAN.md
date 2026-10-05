@@ -45,21 +45,16 @@ Every phase implementation MUST provide and pass:
 
 ## Detailed Phase Breakdown
 
-### Phase 0 — Architecture & Security Foundation (CURRENT PHASE)
-- **Status:** COMPLETED & AWAITING APPROVAL
-- **Deliverables:**
-  - `docs/ARCHITECTURE.md`
-  - `docs/ER_DIAGRAM.md`
-  - `docs/API_SPECIFICATION.md`
-  - `docs/SECURITY_CHECKLIST.md`
-  - `docs/FOLDER_STRUCTURE.md`
-  - `docs/DEVELOPMENT_PLAN.md`
+### Phase 0 — Architecture & Security Foundation
+- **Status:** COMPLETED
 
 ### Phase 1 — Authentication & User Profile
+- **Status:** COMPLETED
 - **Focus:** User Registration, Login, Refresh Token, Logout, Password Hashing (`bcrypt`), JWT HS256 Security, Profile Management (Skills, Degree, Branch, CGPA, Resume links), Rate limiting, Authorization Middleware.
 - **Testing Gate:** Unit (hashing/JWT), Integration (register/login/refresh/logout APIs), Security (cross-user isolation, brute force rate limit), Data-Integrity (audit logs on profile update).
 
 ### Phase 2 — Application Management
+- **Status:** COMPLETED
 - **Focus:** CRUD applications, status state machine (`SAVED` → `APPLYING` → `APPLIED` → `OA` → `TECHNICAL_INTERVIEW` → `HR_INTERVIEW` → `OFFER` / `REJECTED` / `WITHDRAWN` / `EXPIRED`), full provenance recording, atomic audit transaction on all modifications.
 - **Testing Gate:** Unit (state machine transitions), Integration (App CRUD APIs), Security (IDOR ownership validation), Data-Integrity (atomic audit log rollback).
 

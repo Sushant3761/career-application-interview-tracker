@@ -4,6 +4,7 @@ import cors from 'cors';
 import { env } from './config/env';
 import authRoutes from './modules/auth/auth.routes';
 import userRoutes from './modules/users/users.routes';
+import applicationRoutes from './modules/applications/applications.routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
 
@@ -31,6 +32,7 @@ export function createApp(): express.Application {
   // API Routes
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/applications', applicationRoutes);
 
   // 404 Fallback Handler
   app.use((req, res) => {

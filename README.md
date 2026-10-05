@@ -1,181 +1,101 @@
-# Automatic Job Application Bot - Phase 1: Job Discovery & Application Queue Engine
+# Personal Career Application & Interview Tracker
 
-## Project Purpose
-The **Automatic Job Application Bot** is an automated pipeline designed to systematically discover relevant job and internship opportunities from genuine, verified sources, filter them according to user-defined candidate preferences, remove duplicates, and place eligible listings into a structured application queue.
-
-> [!IMPORTANT]
-> **Phase 1 Scope**: Phase 1 handles **discovery, normalization, source verification, deduplication, filtering, eligibility classification, local database storage, and queueing**.
-> It **NEVER** automatically submits applications. The status `READY_TO_APPLY` indicates only that a job passed all Phase 1 checks and is waiting in the queue for later application workflows or human confirmation.
+> **Phase 2 Complete:** Personal Career Application & Interview Tracker with secure User Authentication, Profile Management, and Application Management with Server-Side Ownership Enforcement and Immutable Audit Logging.
 
 ---
 
-## Architecture Overview
+## 1. Project Purpose & Core Architecture Principles
 
-```
-                      [ Approved Source Registry ]
-                                   │
-                                   ▼
- [ Lever Postings API ] ──► Source Discovery
-                                   │
-                                   ▼
-                           Job Normalization (Normalized Job Schema)
-                                   │
-                                   ▼
-                          Source Verification (Official Domain Check)
-                                   │
-                                   ▼
-                             Deduplication (SHA-256 Fingerprint)
-                                   │
-                                   ▼
-                         Preference Filtering (Role, Location, Batch 2028)
-                                   │
-                                   ▼
-                           Eligibility Engine (ELIGIBLE / INELIGIBLE / NEEDS_REVIEW)
-                                   │
-                                   ▼
-                         Application Queue (SQLite: jobs.db -> application_queue)
-```
+The **Personal Career Application & Interview Tracker** is a secure, modular, production-grade web application built for individuals to manually record, organize, track, and manage their job applications and interview processes.
+
+### Core Principles
+1. **Personal Tracker**: 
+   - NO automatic job discovery or crawling
+   - NO automatic application submissions
+   - NO automatic status changes or inferred state changes
+   - NO fake, sample, or hallucinated application data
+2. **Server-Side Ownership Enforcement**:
+   - Authentication enforced via short-lived JWT (15m access token) and HTTP refresh tokens (7d).
+   - Every application query and mutation checks server-side: `application.userId === authenticatedUser.id`.
+   - Access attempts to resources owned by another user return `404 NOT_FOUND` to prevent information leaks.
+3. **Data Provenance & Non-Hallucination**:
+   - Standard provenance tracking tags: `USER_PROVIDED`, `SOURCE_PROVIDED`, `AI_EXTRACTED`, `SYSTEM_CALCULATED`, `UNKNOWN`.
+   - Explicit unknown values (`UNKNOWN` / `null`) are preserved; no dummy defaults generated.
+4. **Immutable Audit Logging**:
+   - Every mutation (`CREATE`, `UPDATE`, `STATUS_CHANGE`) writes an insert-only record to `audit_logs`.
+   - Mutations and audit logging are executed in an **atomic database transaction** (`BEGIN TRANSACTION` ... `COMMIT` / `ROLLBACK`).
 
 ---
 
-## Folder Structure
+## 2. Completed Phase Modules
 
-```
-AUTOMATIC JOB APPLICATION BOT
-├── src/
-│   ├── config/
-│   │   └── index.ts               # Configuration loader & typed interfaces
-│   ├── database/
-│   │   ├── db.ts                  # SQLite database wrapper & schema builder
-│   │   └── repository.ts          # Data Access Object for jobs, sources, queue
-│   ├── models/
-│   │   ├── job.ts                 # Normalized Job model & status enums
-│   │   └── source.ts              # Source model & verification status enum
-│   ├── services/
-│   │   ├── normalization.ts       # Raw source data to normalized Job converter
-│   │   ├── verification.ts        # Source domain & job listing verifier
-│   │   ├── deduplication.ts      # Deterministic fingerprint & duplicate detector
-│   │   ├── filtering.ts          # Preference & eligibility filter engine
-│   │   └── queue.ts              # Queue manager for READY_TO_APPLY jobs
-│   ├── sources/
-│   │   ├── base.ts                # BaseJobSource abstract class
-│   │   ├── lever.ts               # Lever Public Postings API adapter
-│   │   └── registry.ts            # Approved sources allowlist manager
-│   ├── utils/
-│   │   └── logger.ts              # Structured logging with credential redaction
-│   ├── mock-server/
-│   │   └── server.ts              # Offline mock server for Lever API
-│   └── index.ts                   # CLI entry point & summary reporter
-├── tests/
-│   ├── fixtures/
-│   │   └── lever_postings.json    # Sample offline Lever API payload
-│   ├── integration/
-│   │   └── lever.test.ts          # Integration test with mocked endpoints
-│   └── unit/
-│       ├── verification.test.ts   # Source verification unit tests
-│       ├── normalization.test.ts  # Job normalization unit tests
-│       ├── fingerprint.test.ts    # Fingerprint deduplication unit tests
-│       ├── filtering.test.ts      # Role, batch 2028, location filter tests
-│       └── queue.test.ts          # Queue database insertion unit tests
-├── config.json                    # User preferences & source allowlist configuration
-├── .env.example                   # Environment variable template
-├── jest.config.js                 # Jest TypeScript test runner configuration
-├── package.json                   # Project dependencies and scripts
-├── tsconfig.json                  # TypeScript compiler settings
-└── README.md                      # Comprehensive project documentation
-```
+### Phase 0 — Architecture & Security Foundation
+- Canonical SQLite Database Schema DDL (`backend/database/schema.sql`).
+- Architecture, ER Diagram, API Specification, and Security Documentation.
+
+### Phase 1 — Authentication & User Profile
+- Secure registration (`POST /api/v1/auth/register`) with `bcrypt` (cost 12) password hashing.
+- Secure login (`POST /api/v1/auth/login`) with JWT HS256 access tokens & refresh tokens.
+- Token refresh (`POST /api/v1/auth/refresh`) and Logout (`POST /api/v1/auth/logout`) token revocation.
+- User Profile management (`GET /api/v1/users/me`, `PUT /api/v1/users/me`).
+
+### Phase 2 — Application Management
+- Secure Application CRUD API (`/api/v1/applications`):
+  - `GET /api/v1/applications` (List applications with pagination, search, status, and company filtering)
+  - `POST /api/v1/applications` (Create application with initial status `SAVED`)
+  - `GET /api/v1/applications/:id` (Retrieve application by ID with strict ownership validation)
+  - `PUT /api/v1/applications/:id` (Update application details)
+  - `PATCH /api/v1/applications/:id/status` (Update application status with state machine validation)
+- Server-side State Machine Enforcement (`backend/config/constants.ts`):
+  - Progression: `SAVED` → `APPLYING` → `APPLIED` → `OA` → `TECHNICAL_INTERVIEW` → `HR_INTERVIEW` → `OFFER`
+  - Terminal Statuses: `REJECTED`, `WITHDRAWN`, `EXPIRED`
+  - Strict rejection of invalid status transitions (e.g. `APPLIED` → `SAVED` or `REJECTED` → `SAVED`).
 
 ---
 
-## Source Verification Model
+## 3. API Summary & Endpoint Reference
 
-To protect against untrusted job aggregators or scraped copies, every source must be registered in the **Source Registry Allowlist** (`config.json`).
-
-* **`source_verified`**: Validates that the job originated directly from an approved official source domain (e.g. `lever.co`). Unverified sources receive the status `NEEDS_MANUAL_VERIFICATION` and are barred from the eligible queue.
-* **`job_verified`**: Validates data integrity (presence of non-empty title, company, source job ID, and application URL).
-
----
-
-## User Preference Filtering Rules
-
-Job listings are matched against user preferences configured in `config.json`:
-
-1. **Target Roles**: `Software Engineer Intern`, `SDE Intern`, `Backend Developer Intern`, `Full-Stack Developer Intern`, `AI/ML Intern`, etc.
-2. **Graduation Batch**: Target batch `2028`. If batch information is not explicitly mentioned in the listing description, the job is assigned `NEEDS_REVIEW` (it is not silently rejected).
-3. **Location**: `India` or `Remote` (with remote India acceptance).
-4. **Employment Type**: `Internship`.
-5. **Compensation**: Paid internships preferred. If compensation is unstated, `compensation_status = UNKNOWN` → `NEEDS_REVIEW`.
+| Endpoint | Method | Authentication | Description |
+|---|---|---|---|
+| `/api/v1/auth/register` | POST | Public | Register new user account |
+| `/api/v1/auth/login` | POST | Public | Authenticate user & receive JWT |
+| `/api/v1/auth/refresh` | POST | Public | Refresh access token using valid refresh token |
+| `/api/v1/auth/logout` | POST | Bearer JWT | Revoke refresh token & end session |
+| `/api/v1/users/me` | GET | Bearer JWT | Retrieve user profile & skills |
+| `/api/v1/users/me` | PUT | Bearer JWT | Update user profile & skills |
+| `/api/v1/applications` | GET | Bearer JWT | List user's applications (filtered & paginated) |
+| `/api/v1/applications` | POST | Bearer JWT | Create new application record |
+| `/api/v1/applications/:id` | GET | Bearer JWT | Retrieve single application details |
+| `/api/v1/applications/:id` | PUT | Bearer JWT | Update application details |
+| `/api/v1/applications/:id/status` | PATCH | Bearer JWT | Update application status (state machine checked) |
 
 ---
 
-## Database Schema (`jobs.db`)
+## 4. How to Run & Verify
 
-* **`sources`**: Tracks approved sources, official domains, enablement status, and verification status.
-* **`jobs`**: Stores normalized job records with fingerprints, timestamps, status flags, and rejection/review reasons.
-* **`application_queue`**: Stores eligible jobs (`READY_TO_APPLY`) waiting for subsequent application workflows or human approval.
-
----
-
-## Installation & Setup
-
-1. **Install Node.js** (v18+ recommended).
-2. **Install Dependencies**:
-   ```bash
-   npm install
-   ```
-3. **Configure Environment Variables**:
-   Copy `.env.example` to `.env` and fill in candidate details:
-   ```bash
-   cp .env.example .env
-   ```
-
----
-
-## How to Run Phase 1
-
-To execute the complete Phase 1 discovery and queueing pipeline:
-
+### Install Dependencies
 ```bash
-npm start
+npm install
 ```
 
-Or directly via `ts-node`:
-
-```bash
-npx ts-node src/index.ts
-```
-
-### Example Summary Output:
-
-```
-========================================
-JOB DISCOVERY SUMMARY
-========================================
-Sources checked:        1
-Jobs discovered:        15
-Jobs normalized:        15
-Source verified:        15
-Duplicates:             0
-Ineligible:             6
-Needs review:           5
-Ready to apply:         4
-Failures:               0
-========================================
-```
-
----
-
-## Running Tests
-
-To run all unit and integration tests:
-
+### Run Automated Test Suite
+Runs unit, integration, security, and data integrity tests (100% passing required):
 ```bash
 npm test
 ```
 
+### Run Manual Verification Script
+Executes full 13-step verification flow:
+```bash
+npx ts-node scratch/manual_verification.ts
+```
+
 ---
 
-## Current Limitations & Phase 2 Placeholder
-
-* **Current Adapters**: Phase 1 implements the Lever Public Postings API adapter (`LeverJobSource`). Adapters for Greenhouse, Workday, and custom career portals can be added by extending `BaseJobSource`.
-* **Phase 2 Placeholder**: Automatic form filling, browser automation via Playwright, candidate application submission, and status tracking are deferred to Phase 2.
+## 5. Technology Stack
+- **Backend Core**: Node.js, Express, TypeScript
+- **Database**: SQLite3 (with parameterized query protection and foreign keys enabled)
+- **Authentication**: `jsonwebtoken` (JWT HS256), `bcrypt` (12 rounds)
+- **Validation**: Zod schema validation middleware
+- **Security**: Helmet, CORS, Express Rate Limiting
+- **Testing**: Jest, Supertest
