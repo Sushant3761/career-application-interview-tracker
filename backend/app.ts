@@ -5,6 +5,7 @@ import { env } from './config/env';
 import authRoutes from './modules/auth/auth.routes';
 import userRoutes from './modules/users/users.routes';
 import applicationRoutes from './modules/applications/applications.routes';
+import deadlineRoutes from './modules/deadlines/deadlines.routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
 
@@ -33,6 +34,8 @@ export function createApp(): express.Application {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/applications', applicationRoutes);
+  app.use('/api/v1/deadlines', deadlineRoutes);
+
 
   // 404 Fallback Handler
   app.use((req, res) => {
