@@ -66,3 +66,20 @@ export const ERROR_CODES = {
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
+
+export const DEADLINE_TYPES = ['APPLICATION', 'OA', 'INTERVIEW', 'DOCUMENT'] as const;
+export type DeadlineType = typeof DEADLINE_TYPES[number];
+
+export const DEADLINE_TIMEFRAMES = [
+  'TODAY',
+  'TOMORROW',
+  'NEXT_3_DAYS',
+  'NEXT_7_DAYS',
+  'LATER',
+  'OVERDUE',
+] as const;
+export type DeadlineTimeframe = typeof DEADLINE_TIMEFRAMES[number];
+
+export const DEADLINE_STATUSES = ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'] as const;
+export type DeadlineStatus = typeof DEADLINE_STATUSES[number];
+
