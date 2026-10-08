@@ -73,10 +73,22 @@ Content-Type: application/json
 - `POST /api/v1/deadlines`
   - Body: `{ applicationId, deadlineType, dueAt, description }`
 
-### 2.4 Eligibility Engine (`/eligibility`)
+### 2.4 Eligibility Engine & Requirements (`/applications/:id/requirements`, `/applications/:id/eligibility`)
+- `GET /api/v1/applications/:id/requirements`
+  - Verifies ownership (`app.user_id === authenticatedUser.id`).
+  - Returns list of application requirements with category, operator, expected value, mandatory flag, provenance, and human verification state.
+- `POST /api/v1/applications/:id/requirements`
+  - Body: `{ reqCategory: "DEGREE" | "BRANCH" | "MIN_CGPA" | "GRADUATION_YEAR" | "SKILL" | "LOCATION" | "WORK_AUTHORIZATION" | "EXPERIENCE_YEARS", reqValue: string, operator?: "EXACT_MATCH" | "MINIMUM" | "MAXIMUM" | "CONTAINS" | "CONTAINS_ANY" | "CONTAINS_ALL" | "IN_SET", isMandatory?: boolean, sourceType?: "USER_PROVIDED" | "SOURCE_PROVIDED" | "AI_EXTRACTED" | "UNKNOWN", sourceUrl?: string, humanVerified?: boolean }`
+  - Validates category/operator compatibility and creates requirement record with atomic audit log entry.
+- `PUT /api/v1/applications/:id/requirements/:reqId`
+  - Body: `{ reqCategory?, reqValue?, operator?, isMandatory?, sourceType?, sourceUrl?, humanVerified? }`
+  - Updates requirement and logs transactionally.
+- `DELETE /api/v1/applications/:id/requirements/:reqId`
+  - Removes requirement and logs transactionally.
 - `GET /api/v1/applications/:id/eligibility`
-  - Compares user profile against stored application requirements.
-  - Returns: `{ result: "ELIGIBLE" | "NOT_ELIGIBLE" | "UNCLEAR" | "NOT_ENOUGH_INFORMATION", matches: [], gaps: [] }`
+  - Evaluates user profile evidence against verified application requirements using strict decision precedence.
+  - Excludes unverified requirements (`human_verified: false`) from canonical decision.
+  - Returns: `{ success: true, data: { applicationId, userId, result: "ELIGIBLE" | "NOT_ELIGIBLE" | "UNCLEAR" | "NOT_ENOUGH_INFORMATION", evaluatedAt, sourceType: "SYSTEM_CALCULATED", summary, metRequirements: [], failedRequirements: [], missingRequirements: [], unclearRequirements: [], unverifiedRequirements: [] } }`
 
 ### 2.5 Job Description Intelligence (`/jd-intelligence`)
 - `POST /api/v1/jd-intelligence/extract`

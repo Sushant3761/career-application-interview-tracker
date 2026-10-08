@@ -83,3 +83,54 @@ export type DeadlineTimeframe = typeof DEADLINE_TIMEFRAMES[number];
 export const DEADLINE_STATUSES = ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'] as const;
 export type DeadlineStatus = typeof DEADLINE_STATUSES[number];
 
+export const ELIGIBILITY_RESULTS = {
+  ELIGIBLE: 'ELIGIBLE',
+  NOT_ELIGIBLE: 'NOT_ELIGIBLE',
+  UNCLEAR: 'UNCLEAR',
+  NOT_ENOUGH_INFORMATION: 'NOT_ENOUGH_INFORMATION',
+} as const;
+
+export type EligibilityResult = typeof ELIGIBILITY_RESULTS[keyof typeof ELIGIBILITY_RESULTS];
+
+export const REQUIREMENT_CATEGORIES = [
+  'DEGREE',
+  'BRANCH',
+  'MIN_CGPA',
+  'GRADUATION_YEAR',
+  'SKILL',
+  'LOCATION',
+  'WORK_AUTHORIZATION',
+  'EXPERIENCE_YEARS',
+] as const;
+
+export type RequirementCategory = typeof REQUIREMENT_CATEGORIES[number];
+
+export const REQUIREMENT_OPERATORS = [
+  'EXACT_MATCH',
+  'MINIMUM',
+  'MAXIMUM',
+  'CONTAINS',
+  'CONTAINS_ANY',
+  'CONTAINS_ALL',
+  'IN_SET',
+] as const;
+
+export type RequirementOperator = typeof REQUIREMENT_OPERATORS[number];
+
+export const ALLOWED_CATEGORY_OPERATORS: Record<RequirementCategory, RequirementOperator[]> = {
+  DEGREE: ['EXACT_MATCH', 'IN_SET', 'CONTAINS'],
+  BRANCH: ['EXACT_MATCH', 'IN_SET', 'CONTAINS'],
+  MIN_CGPA: ['MINIMUM', 'MAXIMUM', 'EXACT_MATCH'],
+  GRADUATION_YEAR: ['EXACT_MATCH', 'MINIMUM', 'MAXIMUM', 'IN_SET'],
+  SKILL: ['EXACT_MATCH', 'CONTAINS', 'CONTAINS_ANY', 'CONTAINS_ALL', 'IN_SET'],
+  LOCATION: ['EXACT_MATCH', 'CONTAINS', 'IN_SET'],
+  WORK_AUTHORIZATION: ['EXACT_MATCH', 'CONTAINS', 'IN_SET'],
+  EXPERIENCE_YEARS: ['MINIMUM', 'MAXIMUM', 'EXACT_MATCH'],
+};
+
+export function isValidCategoryOperator(category: RequirementCategory, operator: RequirementOperator): boolean {
+  const allowed = ALLOWED_CATEGORY_OPERATORS[category];
+  return allowed ? allowed.includes(operator) : false;
+}
+
+
