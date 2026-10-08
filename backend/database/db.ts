@@ -21,12 +21,20 @@ export class Database {
     const schemaPath = path.resolve(__dirname, 'schema.sql');
     const sql = fs.readFileSync(schemaPath, 'utf-8');
 
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       db.exec(sql, (err) => {
         if (err) return reject(err);
         resolve();
       });
     });
+
+    // Safely attempt adding columns if table existed without them
+    try {
+      await Database.execute(`ALTER TABLE requirements ADD COLUMN operator TEXT DEFAULT 'EXACT_MATCH'`);
+    } catch (_) {}
+    try {
+      await Database.execute(`ALTER TABLE requirements ADD COLUMN is_mandatory INTEGER DEFAULT 1`);
+    } catch (_) {}
   }
 
   public static query<T = any>(sql: string, params: any[] = []): Promise<T[]> {

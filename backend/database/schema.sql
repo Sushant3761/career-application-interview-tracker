@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS requirements (
     user_id TEXT NOT NULL,
     req_category TEXT NOT NULL,
     req_value TEXT NOT NULL,
+    operator TEXT DEFAULT 'EXACT_MATCH',
+    is_mandatory INTEGER DEFAULT 1, -- 0 = False, 1 = True
     source_type TEXT DEFAULT 'USER_PROVIDED',
     source_url TEXT NULL,
     human_verified INTEGER DEFAULT 1, -- 0 = False, 1 = True
