@@ -38,16 +38,16 @@ export const createRequirementSchema = z
     sourceUrl: z.string().url('sourceUrl must be a valid URL string.').nullable().optional(),
     humanVerified: z.boolean().optional(),
   })
-  .refine(
-    (data) => {
-      const op = data.operator || 'EXACT_MATCH';
-      return isValidCategoryOperator(data.reqCategory as RequirementCategory, op as RequirementOperator);
-    },
-    (data) => ({
-      message: `Incompatible category '${data.reqCategory}' and operator '${data.operator}'.`,
-      path: ['operator'],
-    })
-  );
+  .superRefine((data, ctx) => {
+    const op = data.operator || 'EXACT_MATCH';
+    if (!isValidCategoryOperator(data.reqCategory as RequirementCategory, op as RequirementOperator)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Incompatible category '${data.reqCategory}' and operator '${op}'.`,
+        path: ['operator'],
+      });
+    }
+  });
 
 export const updateRequirementSchema = z
   .object({
@@ -67,15 +67,14 @@ export const updateRequirementSchema = z
     sourceUrl: z.string().url().nullable().optional(),
     humanVerified: z.boolean().optional(),
   })
-  .refine(
-    (data) => {
-      if (data.reqCategory && data.operator) {
-        return isValidCategoryOperator(data.reqCategory as RequirementCategory, data.operator as RequirementOperator);
+  .superRefine((data, ctx) => {
+    if (data.reqCategory && data.operator) {
+      if (!isValidCategoryOperator(data.reqCategory as RequirementCategory, data.operator as RequirementOperator)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Incompatible category '${data.reqCategory}' and operator '${data.operator}'.`,
+          path: ['operator'],
+        });
       }
-      return true;
-    },
-    (data) => ({
-      message: `Incompatible category '${data.reqCategory}' and operator '${data.operator}'.`,
-      path: ['operator'],
-    })
-  );
+    }
+  });
