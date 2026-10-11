@@ -215,10 +215,43 @@ export class JdIntelligenceService {
     // 4. Section & Line Parsing
     const lines = jobDescriptionText.split(/\r?\n/);
     let currentSectionMandatory = true;
+    let degreeNegated = false;
+    let experienceNegated = false;
+    let cgpaNegated = false;
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) continue;
+
+      // Detect negated requirements in line
+      const lineDegreeNegated = /\b(?:no|without\s+any?)\s+(?:college\s+)?degree\s+required\b/i.test(line)
+        || /\b(?:degree|college)\s+(?:is\s+)?not\s+required\b/i.test(line);
+      const lineExperienceNegated = /\bno\s+(?:prior\s+|minimum\s+)?experience\s+required\b/i.test(line)
+        || /\bexperience\s+(?:is\s+)?not\s+required\b/i.test(line);
+      const lineCgpaNegated = /\bno\s+(?:minimum\s+)?(?:cgpa|gpa)\s*(?:cutoff|requirement)?\b/i.test(line)
+        || /\b(?:cgpa|gpa)\s+(?:is\s+)?not\s+required\b/i.test(line);
+
+      if (lineDegreeNegated) {
+        degreeNegated = true;
+        uncertainties.push({
+          text: line,
+          reason: 'Explicitly notes degree is not required; excluded from candidate requirements.',
+        });
+      }
+      if (lineExperienceNegated) {
+        experienceNegated = true;
+        uncertainties.push({
+          text: line,
+          reason: 'Explicitly notes prior experience is not required; excluded from candidate requirements.',
+        });
+      }
+      if (lineCgpaNegated) {
+        cgpaNegated = true;
+        uncertainties.push({
+          text: line,
+          reason: 'Explicitly notes CGPA is not required; excluded from candidate requirements.',
+        });
+      }
 
       // Detect section headers
       if (/(?:preferred\s+qualifications|nice\s+to\s+have|bonus\s+points|good\s+to\s+have|desired\s+skills|preferred\s+skills)/i.test(line)) {
@@ -239,9 +272,10 @@ export class JdIntelligenceService {
       }
 
       // A. MIN_CGPA Extraction
-      const cgpaMatch = line.match(/(?:(?:minimum|min|at\s+least)\s+)?(?:cgpa|gpa|cutoff)\s*(?:of|>=|:|\s+is)?\s*([0-9]+(?:\.[0-9]+)?)(?:\s*(?:out\s+of|\/)\s*10)?/i)
-        || line.match(/([0-9]+\.[0-9]+)\s*(?:cgpa|gpa)/i)
-        || line.match(/([0-9]+(?:\.[0-9]+)?)\+?\s*cgpa/i);
+      if (!lineCgpaNegated) {
+        const cgpaMatch = line.match(/(?:(?:minimum|min|at\s+least)\s+)?(?:cgpa|gpa|cutoff)\s*(?:of|>=|:|\s+is)?\s*([0-9]+(?:\.[0-9]+)?)(?:\s*(?:out\s+of|\/)\s*10)?/i)
+          || line.match(/([0-9]+\.[0-9]+)\s*(?:cgpa|gpa)/i)
+          || line.match(/([0-9]+(?:\.[0-9]+)?)\+?\s*cgpa/i);
 
       if (cgpaMatch) {
         const value = cgpaMatch[1];
@@ -261,6 +295,7 @@ export class JdIntelligenceService {
           });
         }
       }
+    }
 
       // B. GRADUATION_YEAR Extraction
       const gradYearBatchMatch = line.match(/\b(202[0-9]|2030)\s*(?:or|\/)\s*(202[0-9]|2030)\s*(?:batch|graduates|passouts|class)?\b/i);
@@ -298,54 +333,58 @@ export class JdIntelligenceService {
       }
 
       // C. EXPERIENCE_YEARS Extraction
-      const expMatch = line.match(/([0-9]+)\+?\s*(?:-\s*([0-9]+))?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i)
-        || line.match(/(?:minimum|at\s+least)\s+([0-9]+)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i)
-        || line.match(/([0-9]+)\s+to\s+([0-9]+)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i);
+      if (!lineExperienceNegated) {
+        const expMatch = line.match(/([0-9]+)\+?\s*(?:-\s*([0-9]+))?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i)
+          || line.match(/(?:minimum|at\s+least)\s+([0-9]+)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i)
+          || line.match(/([0-9]+)\s+to\s+([0-9]+)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+relevant)?\s+experience/i);
 
-      if (expMatch) {
-        const years = expMatch[1];
-        rawCandidates.push({
-          reqCategory: 'EXPERIENCE_YEARS',
-          reqValue: years,
-          operator: 'MINIMUM',
-          isMandatory: isMandatory,
-          sourceType: PROVENANCE_TYPES.AI_EXTRACTED,
-          source_type: PROVENANCE_TYPES.AI_EXTRACTED,
-          humanVerified: false,
-          human_verified: false,
-          confidence: 0.95,
-          reasoning: 'Extracted minimum years of experience requirement from text.',
-        });
-      }
-
-      // D. DEGREE Extraction
-      const degreePatterns = [
-        { pattern: /\b(?:B\.?Tech|Bachelor\s+of\s+Technology)\b/i, value: 'B.Tech' },
-        { pattern: /\b(?:B\.?E\.?|Bachelor\s+of\s+Engineering)\b/i, value: 'B.E.' },
-        { pattern: /\b(?:B\.?S\.?|Bachelor\s+of\s+Science)\b/i, value: 'B.S.' },
-        { pattern: /\b(?:M\.?Tech|Master\s+of\s+Technology)\b/i, value: 'M.Tech' },
-        { pattern: /\b(?:M\.?S\.?|Master\s+of\s+Science)\b/i, value: 'M.S.' },
-        { pattern: /\b(?:MCA|Master\s+of\s+Computer\s+Applications)\b/i, value: 'MCA' },
-        { pattern: /\b(?:BCA|Bachelor\s+of\s+Computer\s+Applications)\b/i, value: 'BCA' },
-        { pattern: /\b(?:Ph\.?D\.?|Doctorate)\b/i, value: 'Ph.D' },
-        { pattern: /\bBachelor'?s\s+degree\b/i, value: "Bachelor's degree" },
-        { pattern: /\bMaster'?s\s+degree\b/i, value: "Master's degree" },
-      ];
-
-      for (const item of degreePatterns) {
-        if (item.pattern.test(line)) {
+        if (expMatch) {
+          const years = expMatch[1];
           rawCandidates.push({
-            reqCategory: 'DEGREE',
-            reqValue: item.value,
-            operator: 'CONTAINS',
+            reqCategory: 'EXPERIENCE_YEARS',
+            reqValue: years,
+            operator: 'MINIMUM',
             isMandatory: isMandatory,
             sourceType: PROVENANCE_TYPES.AI_EXTRACTED,
             source_type: PROVENANCE_TYPES.AI_EXTRACTED,
             humanVerified: false,
             human_verified: false,
             confidence: 0.95,
-            reasoning: 'Extracted degree requirement from text.',
+            reasoning: 'Extracted minimum years of experience requirement from text.',
           });
+        }
+      }
+
+      // D. DEGREE Extraction
+      if (!lineDegreeNegated) {
+        const degreePatterns = [
+          { pattern: /\b(?:B\.?Tech|Bachelor\s+of\s+Technology)\b/i, value: 'B.Tech' },
+          { pattern: /\b(?:B\.?E\.?|Bachelor\s+of\s+Engineering)\b/i, value: 'B.E.' },
+          { pattern: /\b(?:B\.?S\.?|Bachelor\s+of\s+Science)\b/i, value: 'B.S.' },
+          { pattern: /\b(?:M\.?Tech|Master\s+of\s+Technology)\b/i, value: 'M.Tech' },
+          { pattern: /\b(?:M\.?S\.?|Master\s+of\s+Science)\b/i, value: 'M.S.' },
+          { pattern: /\b(?:MCA|Master\s+of\s+Computer\s+Applications)\b/i, value: 'MCA' },
+          { pattern: /\b(?:BCA|Bachelor\s+of\s+Computer\s+Applications)\b/i, value: 'BCA' },
+          { pattern: /\b(?:Ph\.?D\.?|Doctorate)\b/i, value: 'Ph.D' },
+          { pattern: /\bBachelor'?s\s+degree\b/i, value: "Bachelor's degree" },
+          { pattern: /\bMaster'?s\s+degree\b/i, value: "Master's degree" },
+        ];
+
+        for (const item of degreePatterns) {
+          if (item.pattern.test(line)) {
+            rawCandidates.push({
+              reqCategory: 'DEGREE',
+              reqValue: item.value,
+              operator: 'CONTAINS',
+              isMandatory: isMandatory,
+              sourceType: PROVENANCE_TYPES.AI_EXTRACTED,
+              source_type: PROVENANCE_TYPES.AI_EXTRACTED,
+              humanVerified: false,
+              human_verified: false,
+              confidence: 0.95,
+              reasoning: 'Extracted degree requirement from text.',
+            });
+          }
         }
       }
 
@@ -453,13 +492,46 @@ export class JdIntelligenceService {
       }
     }
 
-    // 5. Deduplicate and validate compatibility
+    // 5. Handle document-level negations and contradictory requirements
+    if (degreeNegated) {
+      const hasConflict = rawCandidates.some((c) => c.reqCategory === 'DEGREE');
+      if (hasConflict) {
+        uncertainties.push({
+          text: 'Contradictory degree requirements',
+          reason: 'Job description contains contradictory statements regarding degree requirements; excluded definitive candidate requirement.',
+        });
+      }
+    }
+    if (experienceNegated) {
+      const hasConflict = rawCandidates.some((c) => c.reqCategory === 'EXPERIENCE_YEARS');
+      if (hasConflict) {
+        uncertainties.push({
+          text: 'Contradictory experience requirements',
+          reason: 'Job description contains contradictory statements regarding experience requirements; excluded definitive candidate requirement.',
+        });
+      }
+    }
+    if (cgpaNegated) {
+      const hasConflict = rawCandidates.some((c) => c.reqCategory === 'MIN_CGPA');
+      if (hasConflict) {
+        uncertainties.push({
+          text: 'Contradictory CGPA requirements',
+          reason: 'Job description contains contradictory statements regarding CGPA requirements; excluded definitive candidate requirement.',
+        });
+      }
+    }
+
+    // Deduplicate and validate compatibility
     const candidateMap = new Map<string, CandidateRequirement>();
 
     for (const cand of rawCandidates) {
       if (!isValidCategoryOperator(cand.reqCategory, cand.operator)) {
         continue;
       }
+      if (degreeNegated && cand.reqCategory === 'DEGREE') continue;
+      if (experienceNegated && cand.reqCategory === 'EXPERIENCE_YEARS') continue;
+      if (cgpaNegated && cand.reqCategory === 'MIN_CGPA') continue;
+
       const key = `${cand.reqCategory}:::${cand.reqValue.toLowerCase()}:::${cand.operator}`;
       if (!candidateMap.has(key)) {
         candidateMap.set(key, cand);
