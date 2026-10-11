@@ -159,6 +159,104 @@ describe('Integration Tests: JD Intelligence Endpoints', () => {
       expect(eligRes.body.data.metRequirements).toHaveLength(3);
     });
 
+    it('Extraction Purity: Database snapshot before and after extraction proves 0 writes, 0 audit logs, and unchanged canonical eligibility', async () => {
+      // Snapshot DB counts before extraction
+      const reqCountBefore = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM requirements');
+      const auditCountBefore = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM audit_logs');
+      const appCountBefore = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM applications');
+
+      // Canonical eligibility evaluation before extraction
+      const eligBefore = await request(app)
+        .get(`/api/v1/applications/${appId}/eligibility`)
+        .set('Authorization', `Bearer ${token}`);
+
+      // Call extraction with complex JD containing requirements that user would fail
+      const extractRes = await request(app)
+        .post('/api/v1/jd-intelligence/extract')
+        .send({
+          jobDescriptionText: `
+            Requirements:
+            - Minimum CGPA of 9.9
+            - Master of Technology required
+            - 10+ years of experience
+          `,
+        });
+
+      expect(extractRes.status).toBe(200);
+      expect(extractRes.body.success).toBe(true);
+
+      // Snapshot DB counts after extraction
+      const reqCountAfter = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM requirements');
+      const auditCountAfter = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM audit_logs');
+      const appCountAfter = await Database.queryOne<{ count: number }>('SELECT COUNT(*) as count FROM applications');
+
+      expect(reqCountAfter?.count).toBe(reqCountBefore?.count);
+      expect(auditCountAfter?.count).toBe(auditCountBefore?.count);
+      expect(appCountAfter?.count).toBe(appCountBefore?.count);
+
+      // Canonical eligibility evaluation after extraction must remain 100% identical in result and breakdowns
+      const eligAfter = await request(app)
+        .get(`/api/v1/applications/${appId}/eligibility`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(eligAfter.body.data.result).toBe(eligBefore.body.data.result);
+      expect(eligAfter.body.data.metRequirements).toEqual(eligBefore.body.data.metRequirements);
+      expect(eligAfter.body.data.failedRequirements).toEqual(eligBefore.body.data.failedRequirements);
+      expect(eligAfter.body.data.missingRequirements).toEqual(eligBefore.body.data.missingRequirements);
+    });
+
+    it('Eligibility Integration: Failing mandatory confirmed requirement makes application NOT_ELIGIBLE, while optional requirement does not', async () => {
+      // 1. Confirm an optional requirement that user lacks (Rust skill)
+      await request(app)
+        .post(`/api/v1/applications/${appId}/jd-intelligence/confirm`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          confirmedRequirements: [
+            {
+              reqCategory: 'SKILL',
+              reqValue: 'Rust',
+              operator: 'CONTAINS',
+              isMandatory: false, // Optional / preferred
+            },
+          ],
+        });
+
+      // User lacks Rust, but because it is optional, canonical eligibility remains ELIGIBLE
+      const eligOptionalRes = await request(app)
+        .get(`/api/v1/applications/${appId}/eligibility`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(eligOptionalRes.status).toBe(200);
+      expect(eligOptionalRes.body.data.result).toBe(ELIGIBILITY_RESULTS.ELIGIBLE);
+
+      // 2. Now confirm a mandatory requirement that user violates (9.0 CGPA when user has 8.5)
+      await request(app)
+        .post(`/api/v1/applications/${appId}/jd-intelligence/confirm`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          confirmedRequirements: [
+            {
+              reqCategory: 'MIN_CGPA',
+              reqValue: '9.0',
+              operator: 'MINIMUM',
+              isMandatory: true, // Mandatory
+            },
+          ],
+        });
+
+      // Now canonical eligibility must become NOT_ELIGIBLE due to the mandatory violation
+      const eligMandatoryRes = await request(app)
+        .get(`/api/v1/applications/${appId}/eligibility`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(eligMandatoryRes.status).toBe(200);
+      expect(eligMandatoryRes.body.data.result).toBe(ELIGIBILITY_RESULTS.NOT_ELIGIBLE);
+      const failedCgpa = eligMandatoryRes.body.data.failedRequirements.find(
+        (f: any) => f.category === 'MIN_CGPA' && f.isMandatory === true
+      );
+      expect(failedCgpa).toBeDefined();
+    });
+
     it('should reject unauthenticated request with 401', async () => {
       const res = await request(app)
         .post(`/api/v1/applications/${appId}/jd-intelligence/confirm`)
