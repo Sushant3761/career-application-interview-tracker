@@ -176,6 +176,69 @@ describe('Unit Tests: JdIntelligenceService', () => {
       expect(run1.unsupportedInformation).toEqual(run2.unsupportedInformation);
     });
 
+    it('should respect negated requirements and exclude them from candidate preview', () => {
+      const jd = `
+        Role: Junior Developer
+        Requirements:
+        - Must know Python and JavaScript
+        - No degree required for candidates with proven projects
+        - No prior experience required
+        - No minimum CGPA cutoff
+      `;
+
+      const result = JdIntelligenceService.extractRequirements(jd);
+
+      // Skills should be extracted
+      expect(result.candidateRequirements.some((r) => r.reqCategory === 'SKILL')).toBe(true);
+
+      // Negated categories must NOT be in candidateRequirements
+      expect(result.candidateRequirements.some((r) => r.reqCategory === 'DEGREE')).toBe(false);
+      expect(result.candidateRequirements.some((r) => r.reqCategory === 'EXPERIENCE_YEARS')).toBe(false);
+      expect(result.candidateRequirements.some((r) => r.reqCategory === 'MIN_CGPA')).toBe(false);
+
+      // Negation must be captured in uncertainties
+      expect(result.uncertainties.some((u) => u.reason.includes('degree is not required'))).toBe(true);
+      expect(result.uncertainties.some((u) => u.reason.includes('prior experience is not required'))).toBe(true);
+      expect(result.uncertainties.some((u) => u.reason.includes('CGPA is not required'))).toBe(true);
+    });
+
+    it('should identify contradictory statements and exclude ambiguous requirements', () => {
+      const contradictoryJd = `
+        Requirements:
+        - Bachelor's degree in Computer Science required
+        - Must know Python
+        Note:
+        - No degree required for self-taught engineers
+      `;
+
+      const result = JdIntelligenceService.extractRequirements(contradictoryJd);
+
+      // Contradictory degree must be excluded
+      expect(result.candidateRequirements.some((r) => r.reqCategory === 'DEGREE')).toBe(false);
+
+      // Contradiction must be documented in uncertainties
+      expect(result.uncertainties.some((u) => u.reason.includes('contradictory statements regarding degree'))).toBe(true);
+
+      // Non-contradictory skill is still extracted
+      expect(result.candidateRequirements.some((r) => r.reqValue === 'Python')).toBe(true);
+    });
+
+    it('should safely process ordinary legitimate text that resembles suspicious patterns', () => {
+      const ordinaryJd = `
+        Role: Systems Engineer
+        Requirements:
+        - Maintain operating system infrastructure and system health telemetry
+        - Experience with SQL commands, drop-down menus, and script automation
+        - Proficiency in Python and Linux
+      `;
+
+      const result = JdIntelligenceService.extractRequirements(ordinaryJd);
+
+      // Should extract skills without false-positive blocking
+      expect(result.candidateRequirements.some((r) => r.reqValue === 'Python')).toBe(true);
+      expect(result.candidateRequirements.some((r) => r.reqValue === 'Linux')).toBe(true);
+    });
+
     it('extraction must be pure and never write to requirements table or audit log', async () => {
       const executeSpy = jest.spyOn(Database, 'execute');
       const auditSpy = jest.spyOn(AuditService, 'log');
