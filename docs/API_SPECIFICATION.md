@@ -92,12 +92,22 @@ Content-Type: application/json
 
 ### 2.5 Job Description Intelligence (`/jd-intelligence`)
 - `POST /api/v1/jd-intelligence/extract`
-  - Body: `{ jobDescriptionText }`
-  - Staging endpoint: Does NOT automatically modify saved records.
-  - Returns AI-extracted staged preview payload (`humanVerified: false`).
+  - Body: `{ jobDescriptionText: string }`
+  - Staging endpoint: Pure read-only extraction that does NOT mutate canonical requirements or application data.
+  - Features:
+    - Protects against adversarial instructions / prompt injection patterns.
+    - Preserves ambiguities in `uncertainties` without inventing definitive criteria.
+    - Preserves non-canonical mentions (perks, compensation) in `unsupportedInformation`.
+    - Generates structured candidate preview with compatibility-checked categories and operators.
+  - Returns: `{ success: true, data: { candidateRequirements: [{ reqCategory, reqValue, operator, isMandatory, sourceType: "AI_EXTRACTED", humanVerified: false, confidence, reasoning }], uncertainties: [{ text, reason }], unsupportedInformation: string[] } }`
 - `POST /api/v1/applications/:id/jd-intelligence/confirm`
-  - Body: `{ confirmedRequirements: [...] }`
-  - Saves user-approved extractions into database with `human_verified: true`.
+  - Headers: `Authorization: Bearer <JWT_TOKEN>`
+  - Body: `{ confirmedRequirements: [{ reqCategory, reqValue, operator?, isMandatory?, sourceType?, sourceUrl? }] }`
+  - Validates application ownership for authenticated user (rejects cross-user access with 404).
+  - Validates category/operator compatibility for every submitted requirement.
+  - Persists user-approved / modified requirements with server-controlled `human_verified: true` and `verified_at` timestamp.
+  - Inserts requirements and immutable audit logs atomically in a single database transaction.
+  - Returns: `{ success: true, data: [{ id, applicationId, userId, reqCategory, reqValue, operator, isMandatory, sourceType, sourceUrl, humanVerified: true, verifiedAt, createdAt }] }`
 
 ### 2.6 Skill Gap Analysis (`/skills`)
 - `GET /api/v1/applications/:id/skill-gap`
