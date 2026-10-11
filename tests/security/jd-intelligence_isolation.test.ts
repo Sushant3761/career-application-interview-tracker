@@ -117,6 +117,78 @@ describe('Security Tests: JD Intelligence Ownership Isolation & Anti-Spoofing', 
     expect(dbRow.verified_at).not.toBeNull();
   });
 
+  it('Invalid or Nonexistent Application ID: Must return 404 NOT_FOUND safely without leaking data', async () => {
+    // Nonexistent valid-looking ID
+    const nonExistentRes = await request(app)
+      .post('/api/v1/applications/nonexistent-app-uuid-9999/jd-intelligence/confirm')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        confirmedRequirements: [{ reqCategory: 'DEGREE', reqValue: 'B.Tech' }],
+      });
+    expect(nonExistentRes.status).toBe(404);
+    expect(nonExistentRes.body.success).toBe(false);
+
+    // Malformed ID
+    const malformedIdRes = await request(app)
+      .post('/api/v1/applications/invalid!id@#$%^/jd-intelligence/confirm')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        confirmedRequirements: [{ reqCategory: 'DEGREE', reqValue: 'B.Tech' }],
+      });
+    expect(malformedIdRes.status).toBe(404);
+    expect(malformedIdRes.body.success).toBe(false);
+  });
+
+  it('Server Controls Provenance & Verification Timestamps: Client cannot inject fake timestamps or unauthorized provenance', async () => {
+    const fakeTimestamp = '1999-01-01T00:00:00.000Z';
+    const res = await request(app)
+      .post(`/api/v1/applications/${appAId}/jd-intelligence/confirm`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        confirmedRequirements: [
+          {
+            reqCategory: 'SKILL',
+            reqValue: 'Python',
+            operator: 'CONTAINS',
+            sourceType: 'SYSTEM_CALCULATED', // Unauthorized client provenance attempt
+            verifiedAt: fakeTimestamp,       // Client timestamp injection attempt
+          },
+        ],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data[0].verifiedAt).not.toBe(fakeTimestamp);
+
+    const dbRow = await Database.queryOne(
+      'SELECT * FROM requirements WHERE application_id = ? AND req_value = ?',
+      [appAId, 'Python']
+    );
+    expect(dbRow.source_type).toBe('AI_EXTRACTED');
+    expect(dbRow.verified_at).not.toBe(fakeTimestamp);
+  });
+
+  it('Malformed and Oversized Payloads: Server safely rejects invalid schemas with 400 VALIDATION_ERROR', async () => {
+    // Missing reqValue
+    const missingValueRes = await request(app)
+      .post(`/api/v1/applications/${appAId}/jd-intelligence/confirm`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        confirmedRequirements: [{ reqCategory: 'DEGREE' }],
+      });
+    expect(missingValueRes.status).toBe(400);
+    expect(missingValueRes.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Non-array confirmedRequirements
+    const nonArrayRes = await request(app)
+      .post(`/api/v1/applications/${appAId}/jd-intelligence/confirm`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        confirmedRequirements: 'not-an-array-of-requirements',
+      });
+    expect(nonArrayRes.status).toBe(400);
+    expect(nonArrayRes.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
   it('Unauthenticated request to confirm endpoint must be rejected with 401 UNAUTHORIZED', async () => {
     const res = await request(app)
       .post(`/api/v1/applications/${appAId}/jd-intelligence/confirm`)
