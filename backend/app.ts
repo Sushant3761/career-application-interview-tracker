@@ -9,6 +9,7 @@ import deadlineRoutes from './modules/deadlines/deadlines.routes';
 import requirementsRoutes from './modules/requirements/requirements.routes';
 import eligibilityRoutes from './modules/eligibility/eligibility.routes';
 import jdIntelligenceRoutes, { applicationJdIntelligenceRouter } from './modules/jd-intelligence/jd-intelligence.routes';
+import skillsRoutes from './modules/skills/skills.routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
 
@@ -42,6 +43,7 @@ export function createApp(): express.Application {
   app.use('/api/v1/applications/:id/eligibility', eligibilityRoutes);
   app.use('/api/v1/jd-intelligence', jdIntelligenceRoutes);
   app.use('/api/v1/applications/:id/jd-intelligence', applicationJdIntelligenceRouter);
+  app.use('/api/v1/applications/:id/skill-gap', skillsRoutes);
 
 
   // 404 Fallback Handler
