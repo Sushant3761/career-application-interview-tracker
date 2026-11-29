@@ -1,11 +1,10 @@
 {
   "name": "automatic-job-application-bot",
   "version": "1.0.0",
-  "description": "An automated job application assistant using Playwright and TypeScript.",
-  "main": "dist/index.js",
+  "description": "A personal career application and interview tracker API using Express, TypeScript, and SQLite.",
+  "main": "dist/server.js",
   "scripts": {
-    "start": "ts-node src/index.ts",
-    "server": "ts-node src/mock-server/server.ts",
+    "start": "ts-node backend/server.ts",
     "test": "jest --runInBand",
     "build": "tsc"
   },

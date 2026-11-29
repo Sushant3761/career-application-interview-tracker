@@ -2,7 +2,10 @@ import sqlite3 from 'sqlite3';
 import path from 'path';
 import fs from 'fs';
 
-const DB_PATH = process.env.NODE_ENV === 'test' ? ':memory:' : path.resolve(process.cwd(), 'career_tracker.db');
+const DB_PATH =
+  process.env.NODE_ENV === 'test'
+    ? ':memory:'
+    : path.resolve(process.cwd(), process.env.DATABASE_URL || 'career_tracker.db');
 
 export class Database {
   private static instance: sqlite3.Database | null = null;
