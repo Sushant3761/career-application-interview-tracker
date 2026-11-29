@@ -1,12 +1,12 @@
 # Personal Career Application & Interview Tracker
 
-> **Phase 2 Complete:** Personal Career Application & Interview Tracker with secure User Authentication, Profile Management, and Application Management with Server-Side Ownership Enforcement and Immutable Audit Logging.
+> **Backend project:** Personal Career Application & Interview Tracker. Phases 0–6 are implemented as backend modules; Phase 6 verification is recorded in `docs/DEVELOPMENT_PLAN.md`. No frontend is currently included.
 
 ---
 
 ## 1. Project Purpose & Core Architecture Principles
 
-The **Personal Career Application & Interview Tracker** is a secure, modular, production-grade web application built for individuals to manually record, organize, track, and manage their job applications and interview processes.
+The **Personal Career Application & Interview Tracker** is a modular backend API built for individuals to manually record, organize, track, and manage their job applications and interview processes.
 
 ### Core Principles
 1. **Personal Tracker**: 
@@ -68,6 +68,7 @@ The **Personal Career Application & Interview Tracker** is a secure, modular, pr
 | `/api/v1/applications/:id` | GET | Bearer JWT | Retrieve single application details |
 | `/api/v1/applications/:id` | PUT | Bearer JWT | Update application details |
 | `/api/v1/applications/:id/status` | PATCH | Bearer JWT | Update application status (state machine checked) |
+| `/api/v1/applications/:id/skill-gap` | GET | Bearer JWT | Compare recorded profile skills with verified application skill requirements |
 
 ---
 
@@ -78,17 +79,25 @@ The **Personal Career Application & Interview Tracker** is a secure, modular, pr
 npm install
 ```
 
+### Configure and start the API
+Copy `.env.example` to `.env` and replace both JWT secret placeholders with independent random secrets. `.env` is ignored by Git. The API reads `NODE_ENV`, `PORT`, `DATABASE_URL`, JWT settings, `BCRYPT_ROUNDS`, `ALLOWED_ORIGINS`, and `MAX_UPLOAD_SIZE_MB`; defaults are defined in `backend/config/env.ts`. The database path defaults to `career_tracker.db` in the project directory.
+
+```bash
+npm start
+```
+
+### Build the backend
+```bash
+npm run build
+```
+
 ### Run Automated Test Suite
-Runs unit, integration, security, and data integrity tests (100% passing required):
+Runs unit, integration, security, and data-integrity tests:
 ```bash
 npm test
 ```
 
-### Run Manual Verification Script
-Executes full 13-step verification flow:
-```bash
-npx ts-node scratch/manual_verification.ts
-```
+There is no frontend build or lint script configured in this repository. The project currently provides `start`, `test`, and `build` npm scripts.
 
 ---
 

@@ -109,10 +109,14 @@ Content-Type: application/json
   - Inserts requirements and immutable audit logs atomically in a single database transaction.
   - Returns: `{ success: true, data: [{ id, applicationId, userId, reqCategory, reqValue, operator, isMandatory, sourceType, sourceUrl, humanVerified: true, verifiedAt, createdAt }] }`
 
-### 2.6 Skill Gap Analysis (`/skills`)
+### 2.6 Skill Gap Analysis
 - `GET /api/v1/applications/:id/skill-gap`
-  - Compares job requirements against user's recorded skills list.
-  - Returns `{ matched: [], partiallyMatched: [], missing: [], unknown: [] }`.
+  - Requires a Bearer JWT and verifies that the authenticated user owns the application. Missing and other users' applications return `404 NOT_FOUND`; missing or invalid authentication returns `401 UNAUTHORIZED`.
+  - Performs a deterministic, read-only comparison of the user's recorded profile skills against only the application's `SKILL` requirements. It uses no LLM or external API.
+  - Returns `{ success: true, data: { applicationId, evaluatedAt, sourceType: "SYSTEM_CALCULATED", summary: { totalSkills, matchedCount, partiallyMatchedCount, missingCount, unknownCount }, matched: [], partiallyMatched: [], missing: [], unknown: [] } }`.
+  - Each result preserves `requirementId`, `skillName`, `operator`, `isMandatory`, `userEvidence` (`string[] | null`), `status`, `reason`, requirement `sourceType`, and `humanVerified`. Evidence contains only profile skill names that matched; no proficiency or experience is inferred.
+  - `EXACT_MATCH` uses trimmed, case-insensitive equality. `CONTAINS` uses escaped token boundaries: Java does not match JavaScript, C does not match CSS or C++, and Python matches Python 3. `IN_SET`, `CONTAINS_ALL`, and `CONTAINS_ANY` accept comma, semicolon, or pipe delimiters. `CONTAINS_ALL` can be partially matched; `CONTAINS_ANY` is matched or missing only.
+  - Unverified requirements and unsupported operators are `UNKNOWN`. Verified requirements with no matching skills are `MISSING`. Zero skill requirements return empty arrays and zero summary counts.
 
 ### 2.7 Interview Prep & Question Bank (`/preparation`, `/questions`)
 - `GET /api/v1/applications/:id/prep`

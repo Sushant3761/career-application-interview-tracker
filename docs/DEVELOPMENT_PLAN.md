@@ -59,20 +59,40 @@ Every phase implementation MUST provide and pass:
 - **Testing Gate:** Unit (state machine transitions), Integration (App CRUD APIs), Security (IDOR ownership validation), Data-Integrity (atomic audit log rollback).
 
 ### Phase 3 — Deadline & Reminder Engine
+- **Status:** COMPLETED (implementation and existing test suites verified in the full run).
 - **Focus:** Application/OA/Interview/Document deadlines, factual timeframe filtering (`Today`, `Tomorrow`, `Next 3 days`, `Next 7 days`, `Later`, `Overdue`). Marking unknown deadlines explicitly (`DEADLINE NOT PROVIDED`).
 - **Testing Gate:** Unit (timeframe date math), Integration (Deadline APIs), Security (user isolation), Data-Integrity (no invented deadlines).
 
 ### Phase 4 — Eligibility Engine
+- **Status:** COMPLETED (implementation and existing test suites verified in the full run).
 - **Focus:** Application requirements storage, matching algorithm (`ELIGIBLE`, `NOT ELIGIBLE`, `UNCLEAR`, `NOT ENOUGH INFORMATION`). Evidence-based provenance display.
 - **Testing Gate:** Unit (matching logic), Integration (Eligibility API), Security (ownership check), Data-Integrity (provenance metadata).
 
 ### Phase 5 — Job Description Intelligence
+- **Status:** COMPLETED (implementation and existing test suites verified in the full run).
 - **Focus:** Staged JD parsing, candidate requirement extraction preview UI (`human_verified: false`), explicit user verification step before persistence (`human_verified: true`).
 - **Testing Gate:** Unit (parser extraction), Integration (Staged preview & confirm APIs), Security (input sanitization), Data-Integrity (explicit user confirmation requirement).
 
 ### Phase 6 — Skill Gap Analysis
+- **Status:** COMPLETED (unit, integration, security, and data-integrity tests passed in the final full-suite run).
 - **Focus:** Profile skills vs Job requirements comparison (`Matched`, `Partially matched`, `Missing`, `Unknown`). Zero assumed skill assertions.
-- **Testing Gate:** Unit (skill comparator), Integration (Skill gap API), Security (user isolation), Data-Integrity (unrecorded skills stay missing).
+- **Endpoint:** `GET /api/v1/applications/:id/skill-gap`
+- **Authentication:** Bearer JWT required. Server-side ownership verification via `ApplicationService.getApplicationById(userId, applicationId)`.
+- **Authorization:** Returns 404 if application does not exist or belongs to another user.
+- **Matching Operators Implemented:**
+  - `EXACT_MATCH` — Case-insensitive, trimmed equality.
+  - `CONTAINS` — Word-boundary token matching. Java ≠ JavaScript, C ≠ CSS.
+  - `IN_SET` — Case-insensitive membership in discrete set (comma, semicolon, or pipe-delimited).
+  - `CONTAINS_ALL` — All skills required. Fully matched → `MATCHED`, partially → `PARTIALLY_MATCHED`, none → `MISSING`.
+  - `CONTAINS_ANY` — At least one alternative required. One or more present → `MATCHED`, none → `MISSING`.
+- **Unknown Classification Policy:** Any requirement with `human_verified = false` is immediately classified as `UNKNOWN`, regardless of user profile content. Unsupported operators are also `UNKNOWN`.
+- **Data Integrity:** Read-only endpoint. No database writes, no audit log entries generated.
+- **userEvidence:** Contains only actual strings recorded in the user's `skills_list` that satisfy the matching rule. `null` when no evidence exists. Never fabricated.
+- **Provenance:** Each item preserves the original requirement's `requirementId`, `sourceType`, `humanVerified`, `operator`, `isMandatory`. Top-level `sourceType` is `SYSTEM_CALCULATED`.
+- **New Files:** `backend/modules/skills/skills.service.ts`, `backend/modules/skills/skills.controller.ts`, `backend/modules/skills/skills.routes.ts`
+- **Route Registration:** `app.use('/api/v1/applications/:id/skill-gap', skillsRoutes)` with `mergeParams: true` in the router.
+- **Testing Gate:** Unit (skill comparator, all 5 operators, edge cases, provenance), Integration (HTTP endpoint, response structure, classification), Security (ownership isolation, JWT validation, SQL injection, no info leakage), Data-Integrity (no mutation, no audit logs, snapshot invariance, zero fabrication).
+- **Frontend:** No frontend application exists in this repository; the phase is exposed as a documented backend API.
 
 ### Phase 7 — Interview Preparation
 - **Focus:** Per-application prep plans (DSA, CS Fundamentals, System Design, Behavioral), topic status state transitions.
