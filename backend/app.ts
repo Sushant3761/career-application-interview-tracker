@@ -1,4 +1,6 @@
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import helmet from 'helmet';
 import cors from 'cors';
 import { env } from './config/env';
@@ -10,6 +12,7 @@ import requirementsRoutes from './modules/requirements/requirements.routes';
 import eligibilityRoutes from './modules/eligibility/eligibility.routes';
 import jdIntelligenceRoutes, { applicationJdIntelligenceRouter } from './modules/jd-intelligence/jd-intelligence.routes';
 import skillsRoutes from './modules/skills/skills.routes';
+import dashboardRoutes from './modules/dashboard/dashboard.routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
 
@@ -44,6 +47,17 @@ export function createApp(): express.Application {
   app.use('/api/v1/jd-intelligence', jdIntelligenceRoutes);
   app.use('/api/v1/applications/:id/jd-intelligence', applicationJdIntelligenceRouter);
   app.use('/api/v1/applications/:id/skill-gap', skillsRoutes);
+  app.use('/api/v1/dashboard', dashboardRoutes);
+
+  const frontendDirectory = path.resolve(process.cwd(), 'dist/frontend');
+  const frontendIndex = path.join(frontendDirectory, 'index.html');
+  if (env.NODE_ENV === 'production' && fs.existsSync(frontendIndex)) {
+    app.use(express.static(frontendDirectory, { index: false }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) return next();
+      res.sendFile(frontendIndex, (error) => { if (error) next(error); });
+    });
+  }
 
 
   // 404 Fallback Handler
