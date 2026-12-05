@@ -1,6 +1,8 @@
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { createApp } from '../../backend/app';
 import { Database } from '../../backend/database/db';
+import { env } from '../../backend/config/env';
 
 describe('Auth Integration API Tests', () => {
   const app = createApp();
@@ -56,6 +58,28 @@ describe('Auth Integration API Tests', () => {
     expect(res.body.data.refreshToken).toBeDefined();
   });
 
+  it('stores the configured refresh-token expiry instead of using a fixed seven-day lifetime', async () => {
+    const originalExpiry = env.JWT_REFRESH_EXPIRES_IN;
+    env.JWT_REFRESH_EXPIRES_IN = '30d';
+    try {
+      const login = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: testUser.email, password: testUser.password });
+      const claims = jwt.decode(login.body.data.refreshToken) as jwt.JwtPayload;
+      const record = await Database.queryOne<{ expires_at: string }>(
+        'SELECT expires_at FROM refresh_tokens WHERE id = ?',
+        [claims.jti]
+      );
+
+      expect(login.status).toBe(200);
+      expect(claims.exp).toBeDefined();
+      expect(record).not.toBeNull();
+      expect(Math.abs(new Date(record!.expires_at).getTime() - claims.exp! * 1000)).toBeLessThan(1000);
+    } finally {
+      env.JWT_REFRESH_EXPIRES_IN = originalExpiry;
+    }
+  });
+
   it('should reject login with wrong password', async () => {
     const res = await request(app)
       .post('/api/v1/auth/login')
@@ -87,6 +111,106 @@ describe('Auth Integration API Tests', () => {
     expect(refreshRes.body.success).toBe(true);
     expect(refreshRes.body.data.accessToken).toBeDefined();
   });
+
+  it('rejects reuse of a refresh token after rotation', async () => {
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: testUser.email, password: testUser.password });
+    const refreshToken = loginRes.body.data.refreshToken;
+
+    const firstRefresh = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken });
+    expect(firstRefresh.status).toBe(200);
+    expect(firstRefresh.body.data.refreshToken).not.toBe(refreshToken);
+
+    const reusedRefresh = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken });
+    expect(reusedRefresh.status).toBe(401);
+  }, 20000);
+
+  it('allows exactly one of two simultaneous refresh requests to rotate a token', async () => {
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: testUser.email, password: testUser.password });
+    const refreshToken = loginRes.body.data.refreshToken;
+    const oldTokenId = (jwt.decode(refreshToken) as jwt.JwtPayload).jti!;
+    const tokenIdsBefore = (await Database.query<{ id: string }>(
+      'SELECT id FROM refresh_tokens WHERE user_id = ? ORDER BY id', [loginRes.body.data.userId]
+    )).map((row) => row.id);
+    const idsBefore = new Set((await Database.query<{ id: string }>(
+      'SELECT id FROM refresh_tokens WHERE user_id = ?', [loginRes.body.data.userId]
+    )).map((row) => row.id));
+
+    const responses = await Promise.all([
+      request(app).post('/api/v1/auth/refresh').send({ refreshToken }),
+      request(app).post('/api/v1/auth/refresh').send({ refreshToken }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 401]);
+    const successfulResponse = responses.find((response) => response.status === 200)!;
+    const replacementToken = successfulResponse.body.data.refreshToken;
+    const replacementId = (jwt.decode(replacementToken) as jwt.JwtPayload).jti!;
+    expect(replacementToken).not.toBe(refreshToken);
+
+    const oldRecord = await Database.queryOne<{ revoked_at: string | null }>(
+      'SELECT revoked_at FROM refresh_tokens WHERE id = ? AND user_id = ?',
+      [oldTokenId, loginRes.body.data.userId]
+    );
+    expect(oldRecord?.revoked_at).not.toBeNull();
+
+    const idsAfter = await Database.query<{ id: string }>(
+      'SELECT id FROM refresh_tokens WHERE user_id = ?', [loginRes.body.data.userId]
+    );
+    const replacements = idsAfter.filter((row) => !idsBefore.has(row.id));
+    expect(replacements).toEqual([{ id: replacementId }]);
+    expect(await Database.query(
+      'SELECT id FROM refresh_tokens WHERE id = ? AND user_id = ? AND revoked_at IS NULL',
+      [replacementId, loginRes.body.data.userId]
+    )).toHaveLength(1);
+
+    const reused = await request(app).post('/api/v1/auth/refresh').send({ refreshToken });
+    expect(reused.status).toBe(401);
+    expect(await Database.query('SELECT id FROM refresh_tokens WHERE user_id = ?', [loginRes.body.data.userId]))
+      .toHaveLength(idsAfter.length);
+  }, 20000);
+
+  it('rolls back old-token revocation if replacement-token insertion fails', async () => {
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: testUser.email, password: testUser.password });
+    const refreshToken = loginRes.body.data.refreshToken;
+    const oldTokenId = (jwt.decode(refreshToken) as jwt.JwtPayload).jti!;
+    const tokenIdsBefore = (await Database.query<{ id: string }>(
+      'SELECT id FROM refresh_tokens WHERE user_id = ? ORDER BY id', [loginRes.body.data.userId]
+    )).map((row) => row.id);
+
+    await Database.execute(`
+      CREATE TRIGGER fail_refresh_replacement
+      BEFORE INSERT ON refresh_tokens
+      BEGIN SELECT RAISE(ABORT, 'Simulated refresh replacement insert failure'); END
+    `);
+    try {
+      const failedRotation = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken });
+      expect(failedRotation.status).toBe(500);
+
+      const oldRecord = await Database.queryOne<{ revoked_at: string | null }>(
+        'SELECT revoked_at FROM refresh_tokens WHERE id = ?', [oldTokenId]
+      );
+      expect(oldRecord?.revoked_at).toBeNull();
+      expect((await Database.query<{ id: string }>(
+        'SELECT id FROM refresh_tokens WHERE user_id = ? ORDER BY id', [loginRes.body.data.userId]
+      )).map((row) => row.id)).toEqual(tokenIdsBefore);
+    } finally {
+      await Database.execute('DROP TRIGGER IF EXISTS fail_refresh_replacement');
+    }
+
+    const retry = await request(app).post('/api/v1/auth/refresh').send({ refreshToken });
+    expect(retry.status).toBe(200);
+  }, 20000);
 
   it('should logout user and revoke refresh token', async () => {
     const loginRes = await request(app)
