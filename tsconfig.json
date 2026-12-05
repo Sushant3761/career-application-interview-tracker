@@ -9,8 +9,9 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": "./backend",
     "resolveJsonModule": true
   },
-  "include": ["src/**/*"]
+  "include": ["backend/**/*.ts"],
+  "exclude": ["node_modules", "dist", "tests", "scratch", "archive"]
 }
