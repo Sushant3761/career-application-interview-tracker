@@ -92,7 +92,7 @@ Every phase implementation MUST provide and pass:
 - **New Files:** `backend/modules/skills/skills.service.ts`, `backend/modules/skills/skills.controller.ts`, `backend/modules/skills/skills.routes.ts`
 - **Route Registration:** `app.use('/api/v1/applications/:id/skill-gap', skillsRoutes)` with `mergeParams: true` in the router.
 - **Testing Gate:** Unit (skill comparator, all 5 operators, edge cases, provenance), Integration (HTTP endpoint, response structure, classification), Security (ownership isolation, JWT validation, SQL injection, no info leakage), Data-Integrity (no mutation, no audit logs, snapshot invariance, zero fabrication).
-- **Frontend:** No frontend application exists in this repository; the phase is exposed as a documented backend API.
+- **Frontend:** The current CareerOS MVP now includes a React client for application tracking and eligibility/skill-gap evaluation. This UI is a separate MVP integration layer; Phase 6's API and analysis behavior remain the scope described above.
 
 ### Phase 7 — Interview Preparation
 - **Focus:** Per-application prep plans (DSA, CS Fundamentals, System Design, Behavioral), topic status state transitions.

@@ -1,12 +1,12 @@
 # Personal Career Application & Interview Tracker
 
-> **Backend project:** Personal Career Application & Interview Tracker. Phases 0–6 are implemented as backend modules; Phase 6 verification is recorded in `docs/DEVELOPMENT_PLAN.md`. No frontend is currently included.
+> **CareerOS MVP:** React and TypeScript frontend with an Express API for authentication, applications, verified eligibility and skill-gap checks, dashboard statistics, and deadlines. Interview-round, preparation, and question-bank features remain outside the current MVP.
 
 ---
 
 ## 1. Project Purpose & Core Architecture Principles
 
-The **Personal Career Application & Interview Tracker** is a modular backend API built for individuals to manually record, organize, track, and manage their job applications and interview processes.
+**CareerOS** is a full-stack career tracker for individuals to record and manage applications, deadlines, and verified eligibility requirements without automatic job submissions or inferred outcomes.
 
 ### Core Principles
 1. **Personal Tracker**: 
@@ -69,6 +69,11 @@ The **Personal Career Application & Interview Tracker** is a modular backend API
 | `/api/v1/applications/:id` | PUT | Bearer JWT | Update application details |
 | `/api/v1/applications/:id/status` | PATCH | Bearer JWT | Update application status (state machine checked) |
 | `/api/v1/applications/:id/skill-gap` | GET | Bearer JWT | Compare recorded profile skills with verified application skill requirements |
+| `/api/v1/applications/:id/eligibility` | GET | Bearer JWT | Evaluate verified requirements against recorded profile information |
+| `/api/v1/dashboard` | GET | Bearer JWT | Return per-user application, status, deadline, and recent activity summaries |
+| `/api/v1/deadlines` | GET/POST | Bearer JWT | List and add application deadlines |
+
+The OpenAPI 3.1 contract for the implemented endpoints is in [`docs/openapi.yaml`](docs/openapi.yaml), with additional behavior and provenance details in [`docs/API_SPECIFICATION.md`](docs/API_SPECIFICATION.md).
 
 ---
 
@@ -86,7 +91,13 @@ Copy `.env.example` to `.env` and replace both JWT secret placeholders with inde
 npm start
 ```
 
-### Build the backend
+In a second terminal, start the React frontend at `http://localhost:5173`. Its Vite development proxy forwards `/api` requests to the backend on port 3000.
+
+```bash
+npm run dev:frontend
+```
+
+### Build the backend and frontend
 ```bash
 npm run build
 ```
@@ -97,13 +108,14 @@ Runs unit, integration, security, and data-integrity tests:
 npm test
 ```
 
-There is no frontend build or lint script configured in this repository. The project currently provides `start`, `test`, and `build` npm scripts.
+`npm run build` typechecks and builds both backend and frontend. The frontend build is written to `dist/frontend`; in production mode the Express server serves those static assets when the build exists. No lint script is configured.
 
 ---
 
 ## 5. Technology Stack
 - **Backend Core**: Node.js, Express, TypeScript
-- **Database**: SQLite3 (with parameterized query protection and foreign keys enabled)
+- **Frontend**: React, TypeScript, Vite
+- **Database**: `better-sqlite3` (with parameterized query protection and foreign keys enabled)
 - **Authentication**: `jsonwebtoken` (JWT HS256), `bcrypt` (12 rounds)
 - **Validation**: Zod schema validation middleware
 - **Security**: Helmet, CORS, Express Rate Limiting

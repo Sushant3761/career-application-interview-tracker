@@ -1,0 +1,349 @@
+openapi: 3.1.0
+info:
+  title: CareerOS API
+  version: 1.0.0
+  description: Authenticated career application tracker API.
+servers:
+  - url: http://localhost:3000/api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Authentication
+  - name: Profile
+  - name: Applications
+  - name: Requirements
+  - name: Dashboard
+  - name: Deadlines
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                fullName: { type: string, minLength: 2 }
+      responses:
+        '201': { description: Account created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthEnvelope' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/AuthEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Rotate an active refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: Tokens rotated }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke active refresh tokens for the signed-in user
+      responses:
+        '200': { description: Signed out }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me:
+    get:
+      tags: [Profile]
+      summary: Get the signed-in user's profile
+      responses:
+        '200': { description: User profile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Profile]
+      summary: Update profile information and recorded skills
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string, minLength: 2 }
+                educationDegree: { type: string }
+                educationBranch: { type: string }
+                graduationYear: { type: integer, minimum: 1900, maximum: 2100 }
+                cgpa: { type: number, minimum: 0, maximum: 10 }
+                skillsList: { type: array, items: { type: string } }
+      responses:
+        '200': { description: Updated profile }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /applications:
+    get:
+      tags: [Applications]
+      summary: List the signed-in user's applications
+      parameters:
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/ApplicationStatus' } }
+        - { in: query, name: search, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Application page }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Applications]
+      summary: Add an application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationInput' }
+      responses:
+        '201': { description: Created application }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /applications/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Applications]
+      summary: Get an owned application
+      responses:
+        '200': { description: Application }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Applications]
+      summary: Update an owned application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationInput' }
+      responses:
+        '200': { description: Updated application }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{id}/status:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Applications]
+      summary: Update application status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/ApplicationStatus' }
+      responses:
+        '200': { description: Updated status }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jd-intelligence/extract:
+    post:
+      tags: [Requirements]
+      security: []
+      summary: Extract a reviewable requirement preview from job description text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobDescriptionText]
+              properties:
+                jobDescriptionText: { type: string, minLength: 10, maxLength: 100000 }
+      responses:
+        '200': { description: Candidate requirement preview; no canonical data is changed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /applications/{id}/jd-intelligence/confirm:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Requirements]
+      summary: Persist user-confirmed requirements for an owned application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmedRequirements]
+              properties:
+                confirmedRequirements: { type: array, items: { type: object } }
+      responses:
+        '201': { description: Confirmed and verified requirements }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{id}/requirements:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Requirements]
+      summary: List application requirements
+      responses:
+        '200': { description: Requirements }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Requirements]
+      summary: Add a verified requirement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reqCategory, reqValue]
+              properties:
+                reqCategory: { type: string, enum: [DEGREE, BRANCH, MIN_CGPA, GRADUATION_YEAR, SKILL, LOCATION, WORK_AUTHORIZATION, EXPERIENCE_YEARS] }
+                reqValue: { type: string, minLength: 1 }
+                operator: { type: string, enum: [EXACT_MATCH, MINIMUM, MAXIMUM, CONTAINS, CONTAINS_ANY, CONTAINS_ALL, IN_SET] }
+                isMandatory: { type: boolean }
+      responses:
+        '201': { description: Created requirement }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{id}/eligibility:
+    get:
+      tags: [Requirements]
+      summary: Evaluate verified application requirements against profile data
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Eligibility result }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{id}/skill-gap:
+    get:
+      tags: [Requirements]
+      summary: Compare verified skill requirements against recorded profile skills
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Skill-gap analysis }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Get application, status, deadline, and activity summaries for the signed-in user
+      responses:
+        '200': { description: Dashboard summary and recent activity }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /deadlines:
+    get:
+      tags: [Deadlines]
+      summary: List the signed-in user's deadlines
+      parameters:
+        - { in: query, name: timeframe, schema: { type: string, enum: [today, tomorrow, next_3_days, next_7_days, later, overdue] } }
+        - { in: query, name: applicationId, schema: { type: string } }
+      responses:
+        '200': { description: Deadline page }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Deadlines]
+      summary: Add a deadline to an owned application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applicationId, deadlineType, dueAt]
+              properties:
+                applicationId: { type: string }
+                deadlineType: { type: string, enum: [APPLICATION, OA, INTERVIEW, DOCUMENT] }
+                dueAt: { type: string, format: date-time }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201': { description: Created deadline }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ApplicationStatus:
+      type: string
+      enum: [SAVED, APPLYING, APPLIED, OA, TECHNICAL_INTERVIEW, HR_INTERVIEW, OFFER, REJECTED, WITHDRAWN, EXPIRED]
+    ApplicationInput:
+      type: object
+      required: [companyName, roleTitle]
+      properties:
+        companyName: { type: string, minLength: 1 }
+        roleTitle: { type: string, minLength: 1 }
+        location: { type: [string, 'null'] }
+        workMode: { type: string, enum: [ON_SITE, HYBRID, REMOTE, UNKNOWN] }
+        employmentType: { type: string, enum: [FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP, UNKNOWN] }
+        jobUrl: { type: [string, 'null'] }
+        applicationUrl: { type: [string, 'null'] }
+        dateApplied: { type: [string, 'null'], format: date }
+        deadline: { type: [string, 'null'], format: date }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        notes: { type: [string, 'null'] }
+    AuthEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          required: [userId, email, fullName, accessToken, refreshToken]
+          properties:
+            userId: { type: string }
+            email: { type: string, format: email }
+            fullName: { type: string }
+            accessToken: { type: string }
+            refreshToken: { type: string }
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            timestamp: { type: string, format: date-time }
+  responses:
+    BadRequest:
+      description: Request validation failed
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Authentication is required or invalid
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Resource not found or not owned by the signed-in user
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Resource conflicts with an existing record
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

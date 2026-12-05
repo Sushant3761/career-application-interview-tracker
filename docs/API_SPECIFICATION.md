@@ -138,6 +138,14 @@ Content-Type: application/json
 - `GET /api/v1/analytics/summary`
   - Factual personal metrics (total apps, OAs, interviews, offers, rejections).
 
+### Dashboard (implemented MVP endpoint)
+- `GET /api/v1/dashboard`
+  - Requires a Bearer JWT and returns only the authenticated user's application totals by status, open deadline count, next five pending deadlines, and latest eight audit activity summaries.
+  - Activity results intentionally omit audit `old_value` and `new_value` payloads.
+  - The response is read-only and tags aggregate results as `SYSTEM_CALCULATED`.
+
+The executable OpenAPI 3.1 contract for the implemented MVP endpoints is maintained in [`openapi.yaml`](openapi.yaml).
+
 ### 2.11 Document Management (`/documents`)
 - `POST /api/v1/documents/upload`
   - Multipart form upload with file size (10MB limit) & magic byte validation.
