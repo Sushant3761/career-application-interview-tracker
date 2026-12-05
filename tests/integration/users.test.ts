@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../../backend/app';
 import { Database } from '../../backend/database/db';
+import { AuditService } from '../../backend/services/audit.service';
 
 describe('User Profile Integration API Tests', () => {
   const app = createApp();
@@ -64,6 +65,39 @@ describe('User Profile Integration API Tests', () => {
     );
     expect(auditLogs.length).toBeGreaterThan(0);
     expect(auditLogs[0].action).toBe('UPDATE');
+  });
+
+  it('rolls back profile skill changes when the audit write fails', async () => {
+    const originalProfile = await request(app)
+      .get('/api/v1/users/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+    const auditBefore = await Database.query<{ id: string }>(
+      'SELECT id FROM audit_logs WHERE user_id = ? AND entity_name = ?',
+      [userId, 'UserProfile']
+    );
+    const auditSpy = jest.spyOn(AuditService, 'logInTransaction').mockImplementationOnce(() => {
+      throw new Error('Simulated profile audit failure');
+    });
+
+    try {
+      const update = await request(app)
+        .put('/api/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ skillsList: ['Should Not Persist'] });
+      expect(update.status).toBe(500);
+
+      const profile = await request(app)
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(profile.status).toBe(200);
+      expect(profile.body.data.skillsList).toEqual(originalProfile.body.data.skillsList);
+      expect(await Database.query(
+        'SELECT id FROM audit_logs WHERE user_id = ? AND entity_name = ? ORDER BY id',
+        [userId, 'UserProfile']
+      )).toEqual(auditBefore.sort((a, b) => a.id.localeCompare(b.id)));
+    } finally {
+      auditSpy.mockRestore();
+    }
   });
 
   it('should reject unauthorized access without token', async () => {
