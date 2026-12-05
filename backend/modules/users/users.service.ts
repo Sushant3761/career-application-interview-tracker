@@ -56,8 +56,8 @@ export class UserService {
     const updatedResumeUrl = input.resumeUrl ?? (existingProfile.resumeUrl === 'NOT PROVIDED' ? null : existingProfile.resumeUrl);
     const updatedPortfolioUrl = input.portfolioUrl ?? (existingProfile.portfolioUrl === 'NOT PROVIDED' ? null : existingProfile.portfolioUrl);
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `UPDATE users
          SET full_name = ?, education_degree = ?, education_branch = ?, graduation_year = ?, cgpa = ?, skills_list = ?, resume_url = ?, portfolio_url = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
@@ -74,7 +74,7 @@ export class UserService {
         ]
       );
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'UserProfile',
         entityId: userId,

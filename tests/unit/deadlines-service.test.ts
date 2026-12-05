@@ -1,5 +1,6 @@
 import { Database } from '../../backend/database/db';
 import { DeadlineService } from '../../backend/modules/deadlines/deadlines.service';
+import { AuditService } from '../../backend/services/audit.service';
 
 describe('DeadlineService Unit Tests', () => {
   const userId = 'user-test-123';
@@ -70,6 +71,31 @@ describe('DeadlineService Unit Tests', () => {
     );
     expect(auditLogs.length).toBe(1);
     expect(auditLogs[0].entity_name).toBe('Deadline');
+  });
+
+  it('rolls back the deadline when its audit write fails', async () => {
+    const auditSpy = jest.spyOn(AuditService, 'logInTransaction').mockImplementationOnce(() => {
+      throw new Error('Simulated deadline audit failure');
+    });
+
+    try {
+      await expect(DeadlineService.createDeadline(userId, {
+        applicationId: appId,
+        deadlineType: 'INTERVIEW',
+        dueAt: '2026-10-20T15:00:00.000Z',
+        description: 'Should not persist',
+      })).rejects.toThrow('Simulated deadline audit failure');
+
+      expect(await Database.queryOne(
+        'SELECT id FROM deadlines WHERE description = ?',
+        ['Should not persist']
+      )).toBeNull();
+      expect(await Database.queryOne(
+        "SELECT id FROM audit_logs WHERE entity_name = 'Deadline' AND new_value LIKE '%Should not persist%'"
+      )).toBeNull();
+    } finally {
+      auditSpy.mockRestore();
+    }
   });
 
   it('should REJECT creating a deadline for non-existent application', async () => {

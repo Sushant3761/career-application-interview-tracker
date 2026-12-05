@@ -111,7 +111,7 @@ describe('Data Integrity Tests: Applications Atomic Audit Logging & Provenance',
   });
 
   it('Transaction Rollback: If audit log insertion fails, application creation MUST be rolled back', async () => {
-    const spy = jest.spyOn(AuditService, 'log').mockImplementationOnce(() => {
+    const spy = jest.spyOn(AuditService, 'logInTransaction').mockImplementationOnce(() => {
       throw new Error('Database transaction audit failure simulated');
     });
 

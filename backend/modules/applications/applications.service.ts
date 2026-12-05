@@ -207,8 +207,8 @@ export class ApplicationService {
 
     let createdApp: ApplicationResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `INSERT INTO applications (
           id, user_id, company_name, role_title, location, work_mode, employment_type,
           job_url, application_url, source_type, date_saved, date_applied, deadline,
@@ -235,14 +235,14 @@ export class ApplicationService {
         ]
       );
 
-      const fetchedRow = await Database.queryOne(
+      const fetchedRow = tx.queryOne(
         `SELECT * FROM applications WHERE id = ? AND user_id = ?`,
         [id, userId]
       );
 
       createdApp = formatApplicationRow(fetchedRow);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Application',
         entityId: id,
@@ -307,8 +307,8 @@ export class ApplicationService {
 
     let updatedApp: ApplicationResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `UPDATE applications SET
           company_name = ?, role_title = ?, location = ?, work_mode = ?, employment_type = ?,
           job_url = ?, application_url = ?, source_type = ?, date_saved = ?, date_applied = ?,
@@ -336,14 +336,14 @@ export class ApplicationService {
         ]
       );
 
-      const fetchedRow = await Database.queryOne(
+      const fetchedRow = tx.queryOne(
         `SELECT * FROM applications WHERE id = ? AND user_id = ?`,
         [applicationId, userId]
       );
 
       updatedApp = formatApplicationRow(fetchedRow);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Application',
         entityId: applicationId,
@@ -392,21 +392,21 @@ export class ApplicationService {
 
     let updatedApp: ApplicationResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `UPDATE applications SET status = ?, date_applied = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND user_id = ?`,
         [newStatus, dateApplied, applicationId, userId]
       );
 
-      const fetchedRow = await Database.queryOne(
+      const fetchedRow = tx.queryOne(
         `SELECT * FROM applications WHERE id = ? AND user_id = ?`,
         [applicationId, userId]
       );
 
       updatedApp = formatApplicationRow(fetchedRow);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Application',
         entityId: applicationId,

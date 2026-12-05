@@ -97,8 +97,8 @@ export class RequirementsService {
 
     let createdReq: RequirementResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `INSERT INTO requirements (
           id, application_id, user_id, req_category, req_value, operator, is_mandatory,
           source_type, source_url, human_verified, verified_at, created_at
@@ -118,14 +118,14 @@ export class RequirementsService {
         ]
       );
 
-      const row = await Database.queryOne(
+      const row = tx.queryOne(
         `SELECT * FROM requirements WHERE id = ? AND user_id = ?`,
         [id, userId]
       );
 
       createdReq = formatRequirementRow(row);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Requirement',
         entityId: id,
@@ -209,8 +209,8 @@ export class RequirementsService {
 
     let updatedReq: RequirementResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `UPDATE requirements SET
           req_category = ?, req_value = ?, operator = ?, is_mandatory = ?,
           source_type = ?, source_url = ?, human_verified = ?, verified_at = ?
@@ -230,14 +230,14 @@ export class RequirementsService {
         ]
       );
 
-      const row = await Database.queryOne(
+      const row = tx.queryOne(
         `SELECT * FROM requirements WHERE id = ? AND user_id = ?`,
         [reqId, userId]
       );
 
       updatedReq = formatRequirementRow(row);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Requirement',
         entityId: reqId,
@@ -258,13 +258,13 @@ export class RequirementsService {
   ): Promise<{ success: boolean }> {
     const existingReq = await this.getRequirementById(userId, applicationId, reqId);
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `DELETE FROM requirements WHERE id = ? AND application_id = ? AND user_id = ?`,
         [reqId, applicationId, userId]
       );
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Requirement',
         entityId: reqId,

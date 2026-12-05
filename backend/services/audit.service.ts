@@ -1,4 +1,4 @@
-import { Database } from '../database/db';
+import { Database, TransactionContext } from '../database/db';
 import { cryptoNative } from '../utils/uuid';
 
 export interface AuditLogInput {
@@ -12,7 +12,7 @@ export interface AuditLogInput {
 }
 
 export class AuditService {
-  public static async log(input: AuditLogInput): Promise<void> {
+  private static createInsert(input: AuditLogInput): { sql: string; params: any[] } {
     const id = cryptoNative();
     const oldValueJson = input.oldValue !== undefined ? JSON.stringify(input.oldValue) : null;
     const newValueJson = input.newValue !== undefined ? JSON.stringify(input.newValue) : null;
@@ -23,15 +23,28 @@ export class AuditService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `;
 
-    await Database.execute(sql, [
-      id,
-      input.userId,
-      input.entityName,
-      input.entityId,
-      input.action,
-      oldValueJson,
-      newValueJson,
-      sourceType,
-    ]);
+    return {
+      sql,
+      params: [
+        id,
+        input.userId,
+        input.entityName,
+        input.entityId,
+        input.action,
+        oldValueJson,
+        newValueJson,
+        sourceType,
+      ],
+    };
+  }
+
+  public static async log(input: AuditLogInput): Promise<void> {
+    const insert = AuditService.createInsert(input);
+    await Database.execute(insert.sql, insert.params);
+  }
+
+  public static logInTransaction(transaction: TransactionContext, input: AuditLogInput): void {
+    const insert = AuditService.createInsert(input);
+    transaction.execute(insert.sql, insert.params);
   }
 }

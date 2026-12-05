@@ -83,7 +83,7 @@ describe('Data Integrity Tests: JD Intelligence Atomic Transaction & Audit Loggi
 
   it('Transaction Rollback: If audit log creation fails during confirmation, all requirement writes must roll back', async () => {
     let callCount = 0;
-    const auditSpy = jest.spyOn(AuditService, 'log').mockImplementation(async (input) => {
+    const auditSpy = jest.spyOn(AuditService, 'logInTransaction').mockImplementation((transaction, input) => {
       callCount++;
       if (callCount === 2) {
         throw new Error('Simulated atomic transaction failure on second audit log insertion');
@@ -93,7 +93,7 @@ describe('Data Integrity Tests: JD Intelligence Atomic Transaction & Audit Loggi
         INSERT INTO audit_logs (id, user_id, entity_name, entity_id, action, new_value, source_type, created_at)
         VALUES ('audit-temp-1', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       `;
-      await Database.execute(sql, [
+      transaction.execute(sql, [
         input.userId,
         input.entityName,
         input.entityId,
@@ -134,46 +134,32 @@ describe('Data Integrity Tests: JD Intelligence Atomic Transaction & Audit Loggi
   });
 
   it('Transaction Rollback: If requirement insertion fails midway, all prior inserts in the batch roll back', async () => {
-    let reqInsertCount = 0;
-    const origExecute = Database.execute.bind(Database);
-    const execSpy = jest.spyOn(Database, 'execute').mockImplementation(async (sql: string, params: any[] = []) => {
-      if (sql.includes('INSERT INTO requirements')) {
-        reqInsertCount++;
-        if (reqInsertCount === 2) {
-          throw new Error('Simulated database execution failure on 2nd requirement insertion');
-        }
-      }
-      return origExecute(sql, params);
-    });
+    await Database.execute(`
+      CREATE TRIGGER fail_branch_requirement_insert
+      BEFORE INSERT ON requirements
+      WHEN NEW.req_category = 'BRANCH'
+      BEGIN SELECT RAISE(ABORT, 'Simulated database execution failure on second requirement insertion'); END
+    `);
 
-    const res = await request(app)
-      .post(`/api/v1/applications/${appId}/jd-intelligence/confirm`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        confirmedRequirements: [
-          {
-            reqCategory: 'DEGREE',
-            reqValue: 'B.Tech',
-            operator: 'CONTAINS',
-          },
-          {
-            reqCategory: 'BRANCH',
-            reqValue: 'Computer Science',
-            operator: 'CONTAINS',
-          },
-        ],
-      });
+    try {
+      const res = await request(app)
+        .post(`/api/v1/applications/${appId}/jd-intelligence/confirm`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          confirmedRequirements: [
+            { reqCategory: 'DEGREE', reqValue: 'B.Tech', operator: 'CONTAINS' },
+            { reqCategory: 'BRANCH', reqValue: 'Computer Science', operator: 'CONTAINS' },
+          ],
+        });
 
-    expect(res.status).toBe(500);
-
-    // Verify 0 requirements or audit logs persisted
-    const reqs = await Database.query('SELECT * FROM requirements WHERE application_id = ?', [appId]);
-    expect(reqs).toHaveLength(0);
-
-    const auditLogs = await Database.query('SELECT * FROM audit_logs WHERE user_id = ?', [userId]);
-    expect(auditLogs).toHaveLength(0);
-
-    execSpy.mockRestore();
+      expect(res.status).toBe(500);
+      const reqs = await Database.query('SELECT * FROM requirements WHERE application_id = ?', [appId]);
+      expect(reqs).toHaveLength(0);
+      const auditLogs = await Database.query('SELECT * FROM audit_logs WHERE user_id = ?', [userId]);
+      expect(auditLogs).toHaveLength(0);
+    } finally {
+      await Database.execute('DROP TRIGGER IF EXISTS fail_branch_requirement_insert');
+    }
   });
 
   it('Extraction Purity: Calling extract endpoint must never produce any audit log entries', async () => {

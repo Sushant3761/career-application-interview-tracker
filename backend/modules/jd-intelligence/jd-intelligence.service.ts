@@ -592,7 +592,7 @@ export class JdIntelligenceService {
     const persistedRequirements: RequirementResponse[] = [];
 
     // 3. Atomically persist requirements and audit logs in a single transaction
-    await Database.runTransaction(async () => {
+    await Database.runTransaction((tx) => {
       for (const item of requirementsInput) {
         const id = cryptoNative();
         const operator = item.operator || 'EXACT_MATCH';
@@ -609,7 +609,7 @@ export class JdIntelligenceService {
         const verifiedAt = confirmedAt;
         const sourceUrl = item.sourceUrl ?? null;
 
-        await Database.execute(
+        tx.execute(
           `INSERT INTO requirements (
             id, application_id, user_id, req_category, req_value, operator, is_mandatory,
             source_type, source_url, human_verified, verified_at, created_at
@@ -629,7 +629,7 @@ export class JdIntelligenceService {
           ]
         );
 
-        const row = await Database.queryOne(
+        const row = tx.queryOne(
           `SELECT * FROM requirements WHERE id = ? AND user_id = ?`,
           [id, userId]
         );
@@ -637,7 +637,7 @@ export class JdIntelligenceService {
         const formatted = formatRequirementRow(row);
         persistedRequirements.push(formatted);
 
-        await AuditService.log({
+        AuditService.logInTransaction(tx, {
           userId,
           entityName: 'Requirement',
           entityId: id,

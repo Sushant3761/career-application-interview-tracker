@@ -180,8 +180,8 @@ export class DeadlineService {
 
     let createdDeadline: DeadlineResponse;
 
-    await Database.runTransaction(async () => {
-      await Database.execute(
+    await Database.runTransaction((tx) => {
+      tx.execute(
         `INSERT INTO deadlines (
           id, application_id, user_id, deadline_type, due_at, status, source_type, description, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
@@ -197,14 +197,14 @@ export class DeadlineService {
         ]
       );
 
-      const fetchedRow = await Database.queryOne(
+      const fetchedRow = tx.queryOne(
         `SELECT * FROM deadlines WHERE id = ? AND user_id = ?`,
         [id, userId]
       );
 
       createdDeadline = formatDeadlineRow(fetchedRow, referenceDate);
 
-      await AuditService.log({
+      AuditService.logInTransaction(tx, {
         userId,
         entityName: 'Deadline',
         entityId: id,
