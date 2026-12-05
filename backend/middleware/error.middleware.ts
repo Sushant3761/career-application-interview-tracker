@@ -8,8 +8,15 @@ export function errorHandler(
   next: NextFunction
 ): void {
   const statusCode = err.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-  const errorCode = err.code || ERROR_CODES.INTERNAL_ERROR;
-  const message = err.message || 'An unexpected internal error occurred.';
+  const isServerError = statusCode >= HTTP_STATUS.INTERNAL_SERVER_ERROR;
+  const errorCode = statusCode === HTTP_STATUS.SERVICE_UNAVAILABLE && err.code === ERROR_CODES.SERVICE_UNAVAILABLE
+    ? ERROR_CODES.SERVICE_UNAVAILABLE
+    : isServerError
+      ? ERROR_CODES.INTERNAL_ERROR
+      : err.code || ERROR_CODES.INTERNAL_ERROR;
+  const message = isServerError
+    ? 'An unexpected internal error occurred.'
+    : err.message || 'An unexpected internal error occurred.';
 
   console.error(`[ERROR] ${new Date().toISOString()} ${req.method} ${req.url}:`, err);
 
