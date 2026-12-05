@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ubuntu-linux-x64:
+    name: Ubuntu Linux x64 / Node.js 26
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify native SQLite dependency
+        run: |
+          node -e "
+            if (process.platform !== 'linux' || process.arch !== 'x64') {
+              throw new Error('Expected Linux x64, received ' + process.platform + '/' + process.arch);
+            }
+            const Database = require('better-sqlite3');
+            const db = new Database(':memory:');
+            const result = db.prepare('SELECT 1 AS value').get();
+            db.close();
+            if (result.value !== 1) throw new Error('SQLite query returned an unexpected result');
+            console.log('better-sqlite3 loaded and queried successfully on Linux x64');
+          "
+
+      - name: Run tests
+        run: npm test -- --runInBand
+
+      - name: Build project
+        run: npm run build
