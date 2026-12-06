@@ -118,7 +118,7 @@ npm test
 - **Backend Core**: Node.js, Express, TypeScript
 - **Frontend**: React, TypeScript, Vite
 - **Database**: `better-sqlite3` (with parameterized query protection and foreign keys enabled)
-- **Authentication**: `jsonwebtoken` (JWT HS256), `bcrypt` (12 rounds)
+- **Authentication**: `jsonwebtoken` (JWT HS256), `bcryptjs` (12 rounds)
 - **Validation**: Zod schema validation middleware
 - **Security**: Helmet, CORS, Express Rate Limiting
 - **Testing**: Jest, Supertest
