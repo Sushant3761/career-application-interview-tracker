@@ -4,10 +4,11 @@
   "description": "A personal career application and interview tracker API using Express, TypeScript, and SQLite.",
   "main": "dist/server.js",
   "scripts": {
-    "start": "ts-node backend/server.ts",
+    "start": "node dist/server.js",
+    "dev:backend": "ts-node backend/server.ts",
     "dev:frontend": "vite --config frontend/vite.config.mts",
     "test": "jest --runInBand",
-    "build:backend": "tsc -p tsconfig.json",
+    "build:backend": "tsc -p tsconfig.json && node scripts/copy-schema.cjs",
     "build:frontend": "tsc -p frontend/tsconfig.json --noEmit && vite build --config frontend/vite.config.mts",
     "build": "npm run build:backend && npm run build:frontend"
   },

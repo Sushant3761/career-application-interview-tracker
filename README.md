@@ -85,10 +85,12 @@ npm install
 ```
 
 ### Configure and start the API
-Copy `.env.example` to `.env` and replace both JWT secret placeholders with independent random secrets. `.env` is ignored by Git. The API reads `NODE_ENV`, `PORT`, `DATABASE_URL`, JWT settings, `BCRYPT_ROUNDS`, `ALLOWED_ORIGINS`, and `MAX_UPLOAD_SIZE_MB`; defaults are defined in `backend/config/env.ts`. The database path defaults to `career_tracker.db` in the project directory.
+Copy `.env.example` to `.env` for local development. Set `NODE_ENV` explicitly in every environment. Production requires distinct, independently generated JWT secrets of at least 64 characters; generate each with a cryptographically secure random generator (for example, run `openssl rand -hex 32` twice) and store them in the hosting provider's secret manager. Never use the example values in production or commit real secrets. Production also requires HTTPS frontend origins in `ALLOWED_ORIGINS` and rejects localhost origins. `BCRYPT_ROUNDS` must be an integer from 10 through 15. Access-token lifetime is capped at one hour and refresh-token lifetime at 30 days. `.env` is ignored by Git. The database path defaults to `career_tracker.db` in the project directory.
+
+For local development, start the API with `npm run dev:backend`. For production, run `npm run build` before startup. The backend build packages `schema.sql` beside the compiled database module, and `npm start` runs `node dist/server.js`; it does not require `ts-node` or other development dependencies. Build the complete artifact before installing runtime-only dependencies.
 
 ```bash
-npm start
+npm run dev:backend
 ```
 
 In a second terminal, start the React frontend at `http://localhost:5173`. Its Vite development proxy forwards `/api` requests to the backend on port 3000.
