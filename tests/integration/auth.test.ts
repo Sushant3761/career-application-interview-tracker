@@ -29,10 +29,111 @@ describe('Auth Integration API Tests', () => {
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     expect(res.body.data.email).toBe(testUser.email);
+    expect(res.body.data.fullName).toBe(testUser.fullName);
     expect(res.body.data.accessToken).toBeDefined();
     expect(res.body.data.refreshToken).toBeDefined();
     expect(res.body.data.password_hash).toBeUndefined(); // Zero password leak
+
+    const refreshClaims = jwt.decode(res.body.data.refreshToken) as jwt.JwtPayload;
+    expect(await Database.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM users WHERE id = ?', [res.body.data.userId]
+    )).toEqual({ count: 1 });
+    expect(await Database.queryOne<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM audit_logs WHERE user_id = ? AND entity_name = 'User' AND action = 'CREATE'",
+      [res.body.data.userId]
+    )).toEqual({ count: 1 });
+    expect(await Database.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM refresh_tokens WHERE id = ? AND user_id = ? AND revoked_at IS NULL',
+      [refreshClaims.jti, res.body.data.userId]
+    )).toEqual({ count: 1 });
   });
+
+  it('rolls back user and audit writes when initial refresh-token insertion fails', async () => {
+    const registration = {
+      email: 'refresh-insert-failure@example.com',
+      password: 'Password123!',
+      fullName: 'Refresh Insert Failure',
+    };
+    const countsBefore = await Database.queryOne<{ users: number; audits: number; tokens: number }>(`
+      SELECT
+        (SELECT COUNT(*) FROM users) AS users,
+        (SELECT COUNT(*) FROM audit_logs) AS audits,
+        (SELECT COUNT(*) FROM refresh_tokens) AS tokens
+    `);
+    await Database.execute(`
+      CREATE TRIGGER fail_initial_refresh_insert
+      BEFORE INSERT ON refresh_tokens
+      BEGIN SELECT RAISE(ABORT, 'Simulated initial refresh-token insert failure'); END
+    `);
+
+    try {
+      const response = await request(app).post('/api/v1/auth/register').send(registration);
+      expect(response.status).toBe(500);
+      expect(response.body.success).toBe(false);
+      expect(await Database.queryOne('SELECT id FROM users WHERE email = ?', [registration.email])).toBeNull();
+      expect(await Database.query(
+        "SELECT id FROM audit_logs WHERE entity_name = 'User' AND new_value LIKE ?",
+        [`%${registration.email}%`]
+      )).toHaveLength(0);
+      expect(await Database.query(
+        'SELECT token.id FROM refresh_tokens token JOIN users user ON user.id = token.user_id WHERE user.email = ?',
+        [registration.email]
+      )).toHaveLength(0);
+      const countsAfter = await Database.queryOne(`
+        SELECT
+          (SELECT COUNT(*) FROM users) AS users,
+          (SELECT COUNT(*) FROM audit_logs) AS audits,
+          (SELECT COUNT(*) FROM refresh_tokens) AS tokens
+      `);
+      expect(countsAfter).toEqual(countsBefore);
+    } finally {
+      await Database.execute('DROP TRIGGER IF EXISTS fail_initial_refresh_insert');
+    }
+  }, 20000);
+
+  it('rolls back user creation when registration audit insertion fails', async () => {
+    const registration = {
+      email: 'audit-insert-failure@example.com',
+      password: 'Password123!',
+      fullName: 'Audit Insert Failure',
+    };
+    const countsBefore = await Database.queryOne<{ users: number; audits: number; tokens: number }>(`
+      SELECT
+        (SELECT COUNT(*) FROM users) AS users,
+        (SELECT COUNT(*) FROM audit_logs) AS audits,
+        (SELECT COUNT(*) FROM refresh_tokens) AS tokens
+    `);
+    await Database.execute(`
+      CREATE TRIGGER fail_registration_audit_insert
+      BEFORE INSERT ON audit_logs
+      WHEN NEW.entity_name = 'User' AND NEW.action = 'CREATE'
+      BEGIN SELECT RAISE(ABORT, 'Simulated registration audit insert failure'); END
+    `);
+
+    try {
+      const response = await request(app).post('/api/v1/auth/register').send(registration);
+      expect(response.status).toBe(500);
+      expect(response.body.success).toBe(false);
+      expect(await Database.queryOne('SELECT id FROM users WHERE email = ?', [registration.email])).toBeNull();
+      expect(await Database.query(
+        "SELECT id FROM audit_logs WHERE entity_name = 'User' AND new_value LIKE ?",
+        [`%${registration.email}%`]
+      )).toHaveLength(0);
+      expect(await Database.query(
+        'SELECT token.id FROM refresh_tokens token JOIN users user ON user.id = token.user_id WHERE user.email = ?',
+        [registration.email]
+      )).toHaveLength(0);
+      const countsAfter = await Database.queryOne(`
+        SELECT
+          (SELECT COUNT(*) FROM users) AS users,
+          (SELECT COUNT(*) FROM audit_logs) AS audits,
+          (SELECT COUNT(*) FROM refresh_tokens) AS tokens
+      `);
+      expect(countsAfter).toEqual(countsBefore);
+    } finally {
+      await Database.execute('DROP TRIGGER IF EXISTS fail_registration_audit_insert');
+    }
+  }, 20000);
 
   it('should reject duplicate email registration', async () => {
     const res = await request(app)

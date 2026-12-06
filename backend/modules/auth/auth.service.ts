@@ -43,12 +43,16 @@ export class AuthService {
 
     const userId = cryptoNative();
     const passwordHash = await hashPassword(input.password);
+    const email = input.email.toLowerCase();
+    const accessToken = generateAccessToken({ userId, email });
+    const refreshToken = generateRefreshToken({ userId, email });
+    const refreshTokenRecord = await this.createRefreshTokenRecord(userId, refreshToken);
 
-    await Database.runTransaction((tx) => {
+    Database.runTransaction((tx) => {
       tx.execute(
         `INSERT INTO users (id, email, password_hash, full_name, created_at, updated_at)
          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        [userId, input.email.toLowerCase(), passwordHash, input.fullName]
+        [userId, email, passwordHash, input.fullName]
       );
 
       AuditService.logInTransaction(tx, {
@@ -56,19 +60,16 @@ export class AuthService {
         entityName: 'User',
         entityId: userId,
         action: 'CREATE',
-        newValue: { id: userId, email: input.email.toLowerCase(), fullName: input.fullName },
+        newValue: { id: userId, email, fullName: input.fullName },
         sourceType: 'USER_PROVIDED',
       });
+
+      this.insertRefreshTokenInTransaction(tx, refreshTokenRecord);
     });
-
-    const accessToken = generateAccessToken({ userId, email: input.email.toLowerCase() });
-    const refreshToken = generateRefreshToken({ userId, email: input.email.toLowerCase() });
-
-    await this.storeRefreshToken(userId, refreshToken);
 
     return {
       userId,
-      email: input.email.toLowerCase(),
+      email,
       fullName: input.fullName,
       accessToken,
       refreshToken,
