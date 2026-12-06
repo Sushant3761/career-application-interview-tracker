@@ -1,11 +1,17 @@
 import { randomBytes } from 'crypto';
 import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 type Overrides = Record<string, string | undefined>;
+const isolatedCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'careeros-env-security-'));
+const envModulePath = path.resolve(__dirname, '../../backend/config/env');
 
 function loadEnv(overrides: Overrides = {}) {
   const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
+    CAREEROS_ENV_MODULE: envModulePath,
     NODE_ENV: 'production',
     JWT_ACCESS_SECRET: randomBytes(48).toString('hex'),
     JWT_REFRESH_SECRET: randomBytes(48).toString('hex'),
@@ -18,12 +24,16 @@ function loadEnv(overrides: Overrides = {}) {
 
   return spawnSync(
     process.execPath,
-    ['-r', require.resolve('ts-node/register'), '-e', "const config = require('./backend/config/env'); if (process.env.PRINT_ORIGINS === 'true') process.stdout.write(config.env.ALLOWED_ORIGINS)"],
-    { cwd: process.cwd(), encoding: 'utf8', env: childEnv }
+    ['-r', require.resolve('ts-node/register'), '-e', "const config = require(process.env.CAREEROS_ENV_MODULE); if (process.env.PRINT_ORIGINS === 'true') process.stdout.write(config.env.ALLOWED_ORIGINS)"],
+    { cwd: isolatedCwd, encoding: 'utf8', env: childEnv }
   );
 }
 
 describe('environment configuration security', () => {
+  afterAll(() => {
+    fs.rmSync(isolatedCwd, { recursive: true, force: true });
+  });
+
   it('requires NODE_ENV to be explicitly set', () => {
     expect(loadEnv({ NODE_ENV: undefined }).status).not.toBe(0);
   });
